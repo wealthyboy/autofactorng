@@ -1,6 +1,7 @@
 @extends('admin.layouts.app')
 @section('content')
 <form action="{{ route('admin.orders.store') }}" class="order-admin-form" method="post">
+<input type="hidden" name="_submission_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
    @csrf
    <div class="row">
       <div class="col-md-10">
@@ -274,6 +275,21 @@
 </style>
 @stop
 @section('inline-scripts')
+<script>
+document.querySelector('.order-admin-form').addEventListener('submit', function (event) {
+    if (this.dataset.submitting === 'true') { event.preventDefault(); return; }
+    if (event.defaultPrevented) return;
+    this.dataset.submitting = 'true';
+    this.querySelectorAll('[type="submit"]').forEach(function (button) { button.disabled = true; });
+    document.getElementById('submit-product-form-text').textContent = 'Submitting…';
+});
+window.addEventListener('pageshow', function () {
+    var form = document.querySelector('.order-admin-form');
+    delete form.dataset.submitting;
+    form.querySelectorAll('[type="submit"]').forEach(function (button) { button.disabled = false; });
+    document.getElementById('submit-product-form-text').textContent = 'Submit';
+});
+</script>
 
 
 @stop

@@ -41,6 +41,7 @@ class OrdersController extends Table
 	public function __construct()
 	{
 		parent::__construct();
+		$this->middleware(\App\Http\Middleware\PreventDuplicateOfflineOrder::class)->only('store');
 	}
 
 	public function builder()
@@ -119,7 +120,7 @@ class OrdersController extends Table
 		//dd($request->all());
 		$email = explode(',', $request->email);
 		$user = User::where('email', $email[0])->first();
-		$input = $request->except('_token');
+		$input = $request->except('_token', '_submission_id');
 		$input['invoice'] = $inv;
 		$input['order_type'] = "Offline";
 		$requestedCategory = strtolower((string) $validated['category']);

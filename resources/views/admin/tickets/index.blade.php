@@ -14,7 +14,7 @@
 
 <div class="card ticket-form-card mb-4"><div class="card-body p-3">
     <form method="get" class="row g-2 align-items-end">
-        <div class="col-md-6"><label class="ticket-form-label">Search ticket, order ID or invoice</label><input name="q" value="{{ request('q') }}" class="form-control ticket-control" placeholder="TKT-..., order ID or invoice"></div>
+        <div class="col-md-6"><label class="ticket-form-label">Search customer name, ticket, order ID or invoice</label><input name="q" value="{{ request('q') }}" class="form-control ticket-control" placeholder="Customer name, TKT-..., order ID or invoice"></div>
         <div class="col-md-3"><label class="ticket-form-label">Status</label><select name="status" class="form-control ticket-control"><option value="">All statuses</option>@foreach(\App\Models\Ticket::STATUSES as $status)<option value="{{ $status }}" @if(request('status') === $status) selected @endif>{{ $status }}</option>@endforeach</select></div>
         <div class="col-md-3"><button class="btn bg-gradient-dark mb-0">Filter</button> <a href="{{ route('admin.tickets.index') }}" class="btn btn-outline-secondary mb-0">Reset</a></div>
     </form>

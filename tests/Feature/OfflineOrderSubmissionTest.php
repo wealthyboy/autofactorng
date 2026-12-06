@@ -1,0 +1,93 @@
+<?php
+namespace Tests\Feature;
+
+use Tests\TestCase;
+use App\Http\Middleware\PreventDuplicateOfflineOrder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\ValidationException;
+
+class OfflineOrderSubmissionTest extends TestCase
+{
+    public function createApplication()
+    {
+        $app = require __DIR__.'/../../bootstrap/app.php';
+        // The unrelated product observer reads the production settings table during boot.
+        $app->beforeBootstrapping(\Illuminate\Foundation\Bootstrap\RegisterProviders::class, function ($app) {
+            $app['config']->set('app.providers', array_values(array_diff($app['config']->get('app.providers'), [\App\Providers\AppServiceProvider::class])));
+        });
+        $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        return $app;
+    }
+
+    private function submission($token = '822e4e1c-f612-44e0-a28a-e4f982173cc1')
+    {
+        $request = Request::create('/admin/orders', 'POST', ['_submission_id' => $token]);
+        $request->setUserResolver(function () { return (object) ['id' => 123]; });
+        return $request;
+    }
+
+    public function test_repeat_click_only_processes_one_order_and_receipt()
+    {
+        Cache::flush();
+        $runs = 0;
+        $next = function () use (&$runs) { $runs++; return response('created'); };
+        $guard = new PreventDuplicateOfflineOrder;
+        $guard->handle($this->submission(), $next);
+        $repeat = $guard->handle($this->submission(), $next);
+        $this->assertSame(1, $runs);
+        $this->assertSame(302, $repeat->getStatusCode());
+        $guard->handle($this->submission('622e4e1c-f612-44e0-a28a-e4f982173cc1'), $next);
+        $this->assertSame(2, $runs);
+    }
+
+    public function test_validation_failure_can_be_corrected_and_retried()
+    {
+        Cache::flush();
+        $guard = new PreventDuplicateOfflineOrder;
+        try {
+            $guard->handle($this->submission(), function () {
+                throw ValidationException::withMessages(['category' => 'Choose a customer type.']);
+            });
+        } catch (ValidationException $exception) {}
+        $response = $guard->handle($this->submission(), function () { return response('created'); });
+        $this->assertSame('created', $response->getContent());
+    }
+
+    public function test_uncertain_failure_does_not_repeat_side_effects()
+    {
+        Cache::flush();
+        $guard = new PreventDuplicateOfflineOrder;
+        try {
+            $guard->handle($this->submission(), function () { throw new \RuntimeException('Failed after saving'); });
+        } catch (\RuntimeException $exception) {}
+        $runs = 0;
+        $guard->handle($this->submission(), function () use (&$runs) { $runs++; });
+        $this->assertSame(0, $runs);
+    }
+
+    public function test_ticket_search_matches_full_and_partial_customer_names_and_keeps_status_filter()
+    {
+        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->statement('CREATE TABLE orders (id INTEGER PRIMARY KEY, invoice TEXT, first_name TEXT, last_name TEXT, user_id INTEGER)');
+        $db->statement('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, last_name TEXT)');
+        $db->statement('CREATE TABLE tickets (id INTEGER PRIMARY KEY, order_id INTEGER, created_by INTEGER, ticket_number TEXT, reason TEXT, category TEXT, status TEXT, created_at TEXT)');
+        $db->statement('CREATE TABLE ticket_comments (id INTEGER PRIMARY KEY, ticket_id INTEGER)');
+        $db->table('users')->insert(['id' => 1, 'name' => 'Grace', 'last_name' => 'Okafor']);
+        $db->table('orders')->insert([
+            ['id' => 1, 'invoice' => 'INV-1', 'first_name' => 'Ada', 'last_name' => 'Obi', 'user_id' => null],
+            ['id' => 2, 'invoice' => 'INV-2', 'first_name' => '', 'last_name' => '', 'user_id' => 1],
+        ]);
+        foreach ([1 => 'Open', 2 => 'Closed'] as $id => $status) {
+            $db->table('tickets')->insert(['id' => $id, 'order_id' => $id, 'created_by' => null, 'ticket_number' => 'TKT-'.$id, 'reason' => 'Return', 'category' => 'Refund', 'status' => $status, 'created_at' => '2026-12-01']);
+        }
+        $controller = new \App\Http\Controllers\Admin\Tickets\TicketsController;
+        foreach (['Ada Obi' => [1], 'Obi Ada' => [1], 'Gra Oka' => [2], 'Nobody' => []] as $term => $expected) {
+            $view = $controller->index(Request::create('/admin/tickets', 'GET', ['q' => $term]));
+            $this->assertSame($expected, $view->getData()['tickets']->pluck('id')->all());
+        }
+        $view = $controller->index(Request::create('/admin/tickets', 'GET', ['q' => 'Grace', 'status' => 'Open']));
+        $this->assertCount(0, $view->getData()['tickets']);
+    }
+}

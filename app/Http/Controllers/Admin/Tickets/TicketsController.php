@@ -23,13 +23,29 @@ class TicketsController extends Controller
                 $query->where('status', $request->status);
             })
             ->when($request->filled('q'), function ($query) use ($request) {
-                $term = trim($request->q);
+                $term = trim((string) $request->q);
+                if ($term === '') { return; }
                 $query->where(function ($ticketQuery) use ($term) {
                     $ticketQuery->where('ticket_number', 'like', "%{$term}%")
                         ->orWhere('reason', 'like', "%{$term}%")
                         ->orWhere('category', 'like', "%{$term}%")
                         ->orWhereHas('order', function ($orderQuery) use ($term) {
                             $orderQuery->where('id', $term)->orWhere('invoice', 'like', "%{$term}%");
+                            $orderQuery->orWhere(function ($nameQuery) use ($term) {
+                                foreach (preg_split('/\s+/', $term, -1, PREG_SPLIT_NO_EMPTY) as $part) {
+                                    $nameQuery->where(function ($partQuery) use ($part) {
+                                        $partQuery->where('first_name', 'like', "%{$part}%")
+                                            ->orWhere('last_name', 'like', "%{$part}%");
+                                    });
+                                }
+                            })->orWhereHas('user', function ($userQuery) use ($term) {
+                                foreach (preg_split('/\s+/', $term, -1, PREG_SPLIT_NO_EMPTY) as $part) {
+                                    $userQuery->where(function ($partQuery) use ($part) {
+                                        $partQuery->where('name', 'like', "%{$part}%")
+                                            ->orWhere('last_name', 'like', "%{$part}%");
+                                    });
+                                }
+                            });
                         });
                 });
             })
