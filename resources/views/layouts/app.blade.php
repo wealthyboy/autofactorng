@@ -94,10 +94,21 @@
    <meta property="og:site_name" content="Autofactorng">
    <meta property="og:url" content="{{ isset($seo['url']) ? $seo['url'] : 'https://autofactorng.com' }}">
    <meta property="og:description" content="{{ isset($seo['page_meta_description']) ? $seo['page_meta_description'] : optional($system_settings)->meta_description }}">
-   <meta property="og:image:width" content="720" />
-   <meta property="og:image:height" content="700" />
+   @php
+      $isHomePreview = request()->is('/');
+      $shareImage = $isHomePreview
+         ? 'https://autofactorng.com/images/banners/KTh4is2SZMDnYT9AnrJI5qvDEoT3sK1DHumBSw7V.jpg'
+         : (!empty($seo['image']) ? $seo['image'] : 'https://autofactorng.com/images/logo/autofactor_logo.png');
+   @endphp
+   <meta property="og:image" content="{{ $shareImage }}" />
+   <meta property="og:image:secure_url" content="{{ $shareImage }}" />
+   <meta property="og:image:alt" content="{{ $isHomePreview ? 'Shop genuine auto parts at Autofactorng' : ($seo['page_title'] ?? 'Autofactorng') }}" />
+   @if($isHomePreview)
+   <meta property="og:image:width" content="2132" />
+   <meta property="og:image:height" content="900" />
    <meta property="og:image:type" content="image/jpeg" />
-   <meta property="og:image" content="{{ isset($seo['image']) ? $seo['image'] : 'https://autofactorng.com/images/logo/autofactor_logo.png' }}" />
+   @endif
+   <meta name="twitter:image" content="{{ $shareImage }}" />
    <meta name="twitter:site" content="@autofactorng">
    <meta name="twitter:card" content="summary_large_image">
    <meta name="twitter:title" content="{{ isset($seo['title']) ? $seo['title'] : $system_settings->meta_title }}">
@@ -106,7 +117,6 @@
 
 
    @if(isset($product))
-   <meta name="twitter:image" content="{{ $seo['image']}}" />
    <meta name="twitter:label1" content="Price">
    <meta name="twitter:data1" content="{{$product->price}}">
    <meta name="twitter:label2" content="Availability">
