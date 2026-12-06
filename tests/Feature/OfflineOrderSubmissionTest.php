@@ -72,7 +72,7 @@ class OfflineOrderSubmissionTest extends TestCase
         $db = \Illuminate\Support\Facades\DB::connection();
         $db->statement('CREATE TABLE orders (id INTEGER PRIMARY KEY, invoice TEXT, first_name TEXT, last_name TEXT, user_id INTEGER)');
         $db->statement('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, last_name TEXT)');
-        $db->statement('CREATE TABLE tickets (id INTEGER PRIMARY KEY, order_id INTEGER, created_by INTEGER, ticket_number TEXT, reason TEXT, category TEXT, status TEXT, created_at TEXT)');
+        $db->statement('CREATE TABLE tickets (id INTEGER PRIMARY KEY, order_id INTEGER, created_by INTEGER, ticket_number TEXT, reason TEXT, category TEXT, status TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT)');
         $db->statement('CREATE TABLE ticket_comments (id INTEGER PRIMARY KEY, ticket_id INTEGER)');
         $db->table('users')->insert(['id' => 1, 'name' => 'Grace', 'last_name' => 'Okafor']);
         $db->table('orders')->insert([
@@ -80,8 +80,22 @@ class OfflineOrderSubmissionTest extends TestCase
             ['id' => 2, 'invoice' => 'INV-2', 'first_name' => '', 'last_name' => '', 'user_id' => 1],
         ]);
         foreach ([1 => 'Open', 2 => 'Closed'] as $id => $status) {
-            $db->table('tickets')->insert(['id' => $id, 'order_id' => $id, 'created_by' => null, 'ticket_number' => 'TKT-'.$id, 'reason' => 'Return', 'category' => 'Refund', 'status' => $status, 'created_at' => '2026-12-01']);
+            $db->table('tickets')->insert(['id' => $id, 'order_id' => $id, 'created_by' => null, 'ticket_number' => 'TKT-'.$id, 'reason' => 'Return', 'category' => $id === 1 ? 'Refund' : 'Wallet', 'status' => $status, 'created_at' => '2026-12-01']);
         }
+        $controller = new \App\Http\Controllers\Admin\Tickets\TicketsController;
+        foreach (['Refund' => [1], 'Wallet' => [2], 'Escalation' => [], '' => [1, 2]] as $category => $expected) {
+            $view = $controller->index(Request::create('/admin/tickets', 'GET', ['category' => $category]));
+            $this->assertSame($expected, $view->getData()['tickets']->pluck('id')->sort()->values()->all());
+        }
+        $view = $controller->index(Request::create('/admin/tickets', 'GET', ['q' => 'Ada', 'status' => 'Open', 'category' => 'Wallet']));
+        $this->assertCount(0, $view->getData()['tickets']);
+        $ticket = \App\Models\Ticket::findOrFail(1);
+        $ticket->delete();
+        $this->assertNull(\App\Models\Ticket::find(1));
+        $this->assertSame(2, $db->table('orders')->count());
+        $this->assertSame(1, \App\Models\Ticket::onlyTrashed()->count());
+        $ticket->restore();
+        $this->assertNotNull(\App\Models\Ticket::find(1));
         $controller = new \App\Http\Controllers\Admin\Tickets\TicketsController;
         foreach (['Ada Obi' => [1], 'Obi Ada' => [1], 'Gra Oka' => [2], 'Nobody' => []] as $term => $expected) {
             $view = $controller->index(Request::create('/admin/tickets', 'GET', ['q' => $term]));
@@ -89,5 +103,41 @@ class OfflineOrderSubmissionTest extends TestCase
         }
         $view = $controller->index(Request::create('/admin/tickets', 'GET', ['q' => 'Grace', 'status' => 'Open']));
         $this->assertCount(0, $view->getData()['tickets']);
+    }
+
+    public function test_customer_class_crud_changes_live_labels_and_preserves_starting_class()
+    {
+        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
+        Cache::flush();
+        require_once __DIR__.'/../../database/migrations/2026_12_06_230000_create_customer_classes_table.php';
+        (new \CreateCustomerClassesTable)->up();
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->statement('CREATE TABLE activities (id INTEGER PRIMARY KEY, user_id INTEGER, email TEXT, username TEXT, action TEXT, created_at TEXT, updated_at TEXT)');
+        $user = (new \ReflectionClass(\App\Models\User::class))->newInstanceWithoutConstructor();
+        $user->setRawAttributes(['id' => 123, 'email' => 'admin@example.com', 'name' => 'Admin']);
+        \Illuminate\Support\Facades\Auth::setUser($user);
+        $this->assertSame('Gold Customer', \App\Models\CustomerClass::forCount(31));
+        $controller = new \App\Http\Controllers\Admin\Customers\CustomerClassesController;
+        $controller->store(Request::create('/', 'POST', ['name' => 'Diamond Customer', 'minimum_orders' => 100]));
+        $diamond = \App\Models\CustomerClass::where('name', 'Diamond Customer')->firstOrFail();
+        $this->assertSame('Diamond Customer', \App\Models\User::customerClassForOrderCount(100));
+        $controller->update(Request::create('/', 'PUT', ['name' => 'VIP Customer', 'minimum_orders' => 90]), $diamond);
+        $this->assertSame('VIP Customer', \App\Models\User::customerClassForOrderCount(90));
+        $this->assertContains('VIP Customer', \App\Models\CustomerClass::options());
+        $controller->destroy($diamond);
+        $this->assertSame('Platinum Customer', \App\Models\CustomerClass::forCount(100));
+        $silver = \App\Models\CustomerClass::where('minimum_orders', 0)->firstOrFail();
+        try {
+            $controller->destroy($silver);
+            $this->fail('The starting class must be retained.');
+        } catch (ValidationException $exception) {
+            $this->assertTrue(\App\Models\CustomerClass::whereKey($silver->id)->exists());
+        }
+        try {
+            $controller->update(Request::create('/', 'PUT', ['name' => 'Silver', 'minimum_orders' => 10]), $silver);
+            $this->fail('The starting threshold must remain zero.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(0, $silver->fresh()->minimum_orders);
+        }
     }
 }

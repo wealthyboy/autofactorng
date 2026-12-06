@@ -1,13 +1,8 @@
-<div class="col-12">
-   <div class="alert alert-info text-white d-flex align-items-center flex-wrap gap-2 mb-3" role="alert">
-      <span class="material-symbols-outlined me-1" aria-hidden="true">info</span>
-      <strong class="me-1">Customer classes are based on total orders:</strong>
-      <span><strong>Silver</strong> 0–30</span>
-      <span aria-hidden="true">•</span>
-      <span><strong>Gold</strong> 31–50</span>
-      <span aria-hidden="true">•</span>
-      <span><strong>Black</strong> 51–80</span>
-      <span aria-hidden="true">•</span>
-      <span><strong>Platinum</strong> 81+</span>
-   </div>
-</div>
+<div class="col-12"><div class="alert alert-info text-white d-flex align-items-center flex-wrap gap-2 mb-3" role="alert">
+<strong>Customer classes are based on total orders:</strong>
+@php($classRules = \App\Models\CustomerClass::rules()->sortBy('minimum_orders')->values())
+@foreach($classRules as $rule)
+<span><strong>{{ $rule->name }}</strong> {{ $rule->minimum_orders }}{{ isset($classRules[$loop->index + 1]) ? '–'.($classRules[$loop->index + 1]->minimum_orders - 1) : '+' }}</span>@if(!$loop->last)<span aria-hidden="true">•</span>@endif
+@endforeach
+<a href="{{ route('admin.customer-classes.index') }}" class="text-white ms-auto">Manage classes</a>
+</div></div>

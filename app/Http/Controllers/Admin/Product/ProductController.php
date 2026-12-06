@@ -299,9 +299,9 @@ class ProductController extends Table
             'search' => false,
             'add' => true,
             'destroy' => true,
-            'export' => true,
+            'export' => false,
             'product' => true,
-            'download' => true,
+            'download' => false,
             'inventory_adjustment' => true,
             'export_name' => 'ProductsExport'
         ];

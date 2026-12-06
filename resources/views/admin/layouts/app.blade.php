@@ -249,11 +249,11 @@
 
 
             <li class="nav-item">
-               <a data-bs-toggle="collapse" href="#Users" class="nav-link text-white  {{ $helper->active_link(['users','customers','indrive-customers']) }}" aria-controls="Users" role="button" aria-expanded="false">
+               <a data-bs-toggle="collapse" href="#Users" class="nav-link text-white  {{ $helper->active_link(['users','customers','indrive-customers','customer-classes']) }}" aria-controls="Users" role="button" aria-expanded="false">
                   <i class="material-symbols-outlined">manage_accounts</i>
                   <span class="nav-link-text ms-2 ps-1">Users</span>
                </a>
-               <div class="collapse   {{ $helper->active_link(['users','customers','indrive-customers']) ? 'show' : ''}}" id="Users">
+               <div class="collapse   {{ $helper->active_link(['users','customers','indrive-customers','customer-classes']) ? 'show' : ''}}" id="Users">
                   <ul class="nav ">
                      <li class="nav-item ">
                         <a class="nav-link text-white {{ $helper->active_link(['users']) }}" href="{{ route('admin.users.index') }}">
@@ -273,6 +273,7 @@
                            <span class="sidenav-normal  ms-2  ps-1"> Customers </span>
                         </a>
                      </li>
+                     <li class="nav-item"><a class="nav-link text-white" href="{{ route('admin.customer-classes.index') }}"><span class="sidenav-mini-icon"> C </span><span class="sidenav-normal ms-2 ps-1">Customer classes</span></a></li>
                      <li class="nav-item ">
                         <a class="nav-link text-white  {{ $helper->active_link(['indrive-customers']) }}" href="/admin/indrive-customers">
                            <span class="sidenav-mini-icon"> I </span>

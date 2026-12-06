@@ -34,7 +34,7 @@ class CustomersController extends Table
         $query = User::query()->customers()->withCount('orders');
 
         $customerClass = request('customer_class');
-        if (is_string($customerClass) && array_key_exists($customerClass, User::CUSTOMER_CLASSES)) {
+        if (is_string($customerClass) && array_key_exists($customerClass, \App\Models\CustomerClass::options())) {
             $query->ofCustomerClass($customerClass);
         }
 
@@ -123,7 +123,7 @@ class CustomersController extends Table
             'export' => true,
             'export_name' => 'CustomerExport',
             'customer_status' => true,
-            'customer_classes' => User::CUSTOMER_CLASSES
+            'customer_classes' => \App\Models\CustomerClass::options()
         ];
     }
 

@@ -11,6 +11,7 @@
         <p class="text-sm text-secondary mb-0">Created {{ optional($ticket->created_at)->format('d M Y, h:i A') }} by {{ optional($ticket->creator)->name ?: 'Admin' }}</p>
     </div>
     <div class="d-flex flex-wrap gap-2">
+<form method="post" action="{{ route('admin.tickets.destroy', $ticket) }}" class="d-inline" onsubmit="return confirm('Delete this ticket? You can restore it from Deleted tickets.')">@csrf @method('DELETE')<button type="submit" class="btn btn-sm btn-outline-danger mb-0">Delete ticket</button></form>
         @if($ticket->status !== 'Closed')
         <form method="post" action="{{ route('admin.tickets.close', $ticket) }}" onsubmit="return confirm('Close this ticket and send the category resolution email to the customer?')">
             @csrf

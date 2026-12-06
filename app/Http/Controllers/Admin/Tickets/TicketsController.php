@@ -19,6 +19,10 @@ class TicketsController extends Controller
     public function index(Request $request)
     {
         $tickets = Ticket::with(['order.user', 'creator'])->withCount('comments')
+            ->when($request->boolean('trash'), function ($query) { $query->onlyTrashed(); })
+            ->when($request->filled('category'), function ($query) use ($request) {
+                $query->where('category', $request->category);
+            })
             ->when($request->filled('status'), function ($query) use ($request) {
                 $query->where('status', $request->status);
             })
@@ -52,6 +56,25 @@ class TicketsController extends Controller
             ->latest()->paginate(30)->withQueryString();
 
         return view('admin.tickets.index', compact('tickets'));
+    }
+
+    public function destroy(Ticket $ticket)
+    {
+        DB::transaction(function () use ($ticket) {
+            $ticket->delete();
+            (new Activity)->put('Deleted ticket ' . $ticket->ticket_number);
+        });
+        return redirect()->route('admin.tickets.index')->with('success', 'Ticket deleted. You can restore it from Deleted tickets.');
+    }
+
+    public function restore($ticket)
+    {
+        $ticket = Ticket::onlyTrashed()->findOrFail($ticket);
+        DB::transaction(function () use ($ticket) {
+            $ticket->restore();
+            (new Activity)->put('Restored ticket ' . $ticket->ticket_number);
+        });
+        return redirect()->route('admin.tickets.index', ['trash' => 1])->with('success', 'Ticket restored.');
     }
 
     public function create(Request $request)

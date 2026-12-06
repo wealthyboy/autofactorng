@@ -16,12 +16,6 @@ class User extends Authenticatable
 {
 	use HasApiTokens, HasFactory, Notifiable, ColumnFillable;
 
-	public const CUSTOMER_CLASSES = [
-		'platinum' => 'Platinum Customer',
-		'black' => 'Black Customer',
-		'gold' => 'Gold Customer',
-		'silver' => 'Silver Customer',
-	];
 
 	public const CUSTOMER_STATUSES = [
 		'private' => 'Private',
@@ -120,11 +114,7 @@ class User extends Authenticatable
 
 	public static function customerClassForOrderCount(int $count): string
 	{
-		if ($count > 80) return self::CUSTOMER_CLASSES['platinum'];
-		if ($count > 50) return self::CUSTOMER_CLASSES['black'];
-		if ($count > 30) return self::CUSTOMER_CLASSES['gold'];
-
-		return self::CUSTOMER_CLASSES['silver'];
+		return CustomerClass::forCount($count);
 	}
 
 	public function getCustomerClassAttribute()
@@ -145,18 +135,13 @@ class User extends Authenticatable
 			return $builder;
 		}
 
-		switch ($customerClass) {
-			case 'platinum':
-				return $builder->has('orders', '>', 80);
-			case 'black':
-				return $builder->has('orders', '>', 50)->has('orders', '<=', 80);
-			case 'gold':
-				return $builder->has('orders', '>', 30)->has('orders', '<=', 50);
-			case 'silver':
-				return $builder->has('orders', '<=', 30);
-			default:
-				return $builder;
-		}
+        $rules = CustomerClass::rules()->sortBy('minimum_orders')->values();
+        $rule = $rules->firstWhere('slug', $customerClass);
+        if (!$rule) return $builder;
+        $next = $rules->first(function ($candidate) use ($rule) { return $candidate->minimum_orders > $rule->minimum_orders; });
+        $builder->has('orders', '>=', $rule->minimum_orders);
+        if ($next) $builder->has('orders', '<', $next->minimum_orders);
+        return $builder;
 	}
 
 	

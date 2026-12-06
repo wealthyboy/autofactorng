@@ -44,6 +44,7 @@ Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
     Route::resource('blogs',  'Admin\Blog\BlogController', ['names' => 'blogs']);
 
 
+    Route::resource('customer-classes', 'Admin\Customers\CustomerClassesController')->except(['show'])->parameters(['customer-classes' => 'customerClass'])->names('admin.customer-classes');
     Route::resource('customers', 'Admin\Customers\CustomersController', ['name' => 'customers']);
 
     Route::get('orders/invoice/{id}', 'Admin\Orders\OrdersController@invoice')->name('order.invoice');
@@ -107,7 +108,8 @@ Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
     Route::post('tickets/{ticket}/comments', 'Admin\Tickets\TicketsController@addComment')->name('admin.tickets.comments.store');
     Route::post('tickets/{ticket}/close', 'Admin\Tickets\TicketsController@close')->name('admin.tickets.close');
     Route::post('tickets/{ticket}/approve-payment', 'Admin\Tickets\TicketsController@approvePayment')->name('admin.tickets.approve-payment');
-    Route::resource('tickets', 'Admin\Tickets\TicketsController')->only(['index', 'create', 'store', 'show'])->names('admin.tickets');
+    Route::post('tickets/{ticket}/restore', 'Admin\Tickets\TicketsController@restore')->name('admin.tickets.restore');
+    Route::resource('tickets', 'Admin\Tickets\TicketsController')->only(['index', 'create', 'store', 'show', 'destroy'])->names('admin.tickets');
     Route::get('customer-surveys', 'CustermerSurvey\CustermerSurveyController@index')->name('admin.customer-surveys.index');
     Route::get('customer-surveys/{survey}', 'CustermerSurvey\CustermerSurveyController@show')->name('admin.customer-surveys.show');
     Route::post('customer-surveys/destroy-selected', 'CustermerSurvey\CustermerSurveyController@destroySelected')->name('admin.customer-surveys.destroy-selected');

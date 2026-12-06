@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Ticket extends Model
 {
-    use HasFactory;
+    use HasFactory, \Illuminate\Database\Eloquent\SoftDeletes;
 
     public const STATUSES = ['Open', 'In Progress', 'Resolved', 'Closed'];
     public const DEPARTMENTS = ['Accounts', 'Procurement/Operations', 'Management', 'Logistics', 'Customer Support'];
