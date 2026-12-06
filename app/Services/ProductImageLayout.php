@@ -20,9 +20,9 @@ class ProductImageLayout
             Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
             $images = $product->images()->lockForUpdate()->get();
             $keys = $images->mapWithKeys(function ($image) { return ['id:'.$image->id => $image]; });
-            $uploads = array_values(array_unique($request->input('images', [])));
+            $uploads = array_values(array_unique($request->input('images') ?? []));
             $allowed = array_merge($keys->keys()->all(), array_map(function ($path) { return 'upload:'.$path; }, $uploads));
-            $layout = $request->input('image_layout', $allowed);
+            $layout = $request->input('image_layout') ?? $allowed;
             $default = $request->input('default_image');
             if (array_diff($layout, $allowed) || array_diff($allowed, $layout) || ($default && !in_array($default, $layout, true))) {
                 throw ValidationException::withMessages(['image_layout' => 'The product images changed. Refresh the page and try again.']);

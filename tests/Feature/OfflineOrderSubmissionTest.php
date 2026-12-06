@@ -159,7 +159,7 @@ class OfflineOrderSubmissionTest extends TestCase
         $this->assertSame(1, $product->fresh()->defaultImage()->id);
         $this->assertSame([1, 2], $product->fresh()->gallery_images->pluck('id')->all());
         $this->assertStringContainsString('picture1.jpg', $product->fresh()->image_m);
-        $service->save($product, Request::create('/', 'POST', ['image_layout' => ['id:2', 'id:1'], 'default_image' => 'id:2']));
+        $service->save($product, Request::create('/', 'POST', ['images' => null, 'image_layout' => ['id:2', 'id:1'], 'default_image' => 'id:2']));
         $this->assertSame(2, $product->fresh()->defaultImage()->id);
         $this->assertSame(1, $product->images()->where('is_default', true)->count());
         try {
