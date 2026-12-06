@@ -1,5 +1,6 @@
 @extends('admin.layouts.app')
 @section('content')
+<link rel="stylesheet" href="{{ asset('backend/product-image-layout.css').'?v='.filemtime(public_path('backend/product-image-layout.css')) }}">
 @include('admin._partials.stacked_form_labels')
 <form action="{{ route('products.store') }}" class="admin-stacked-labels" method="post" data-method="POST" enctype="multipart/form-data" id="form-product">
    @csrf
@@ -468,6 +469,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jquery-validation@1.19.5/dist/jquery.validate.min.js"></script>
 
 <script src="{{ asset('backend/products.js') }}"></script>
+<script src="{{ asset('backend/product-image-layout.js').'?v='.filemtime(public_path('backend/product-image-layout.js')) }}" defer></script>
 @stop
 @section('inline-scripts')
 

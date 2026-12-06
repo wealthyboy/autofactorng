@@ -10,7 +10,7 @@
                         <b>Click on anywhere to upload image</b> 
                     </a>
                 </div>
-                <div id="j-details"  class="j-details">
+                <p class="text-sm">Drag images to reorder, or use the arrow buttons. Select a default image, then save the product.</p><div id="j-details" class="j-details" data-product-image-layout>
                     
                 </div>
 

@@ -12,6 +12,7 @@ class Image extends Model
     use HasFactory, ImageFiles;
 
     protected $fillable = ['image'];
+    protected $casts = ['is_default' => 'boolean', 'sort_order' => 'integer'];
 
     public $appends = [
         'image_m',

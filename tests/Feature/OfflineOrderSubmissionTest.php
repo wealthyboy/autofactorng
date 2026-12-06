@@ -140,4 +140,39 @@ class OfflineOrderSubmissionTest extends TestCase
             $this->assertSame(0, $silver->fresh()->minimum_orders);
         }
     }
+
+    public function test_product_image_order_and_default_persist_and_reject_other_products_images()
+    {
+        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->statement('CREATE TABLE settings (id INTEGER PRIMARY KEY)');
+        $db->statement('CREATE TABLE products (id INTEGER PRIMARY KEY)');
+        $db->statement('CREATE TABLE images (id INTEGER PRIMARY KEY, image TEXT, imageable_id INTEGER, imageable_type TEXT, created_at TEXT, updated_at TEXT, sort_order INTEGER DEFAULT 0, is_default INTEGER DEFAULT 0)');
+        $db->table('products')->insert([['id' => 1], ['id' => 2]]);
+        foreach ([1 => 1, 2 => 1, 3 => 2] as $id => $productId) {
+            $db->table('images')->insert(['id' => $id, 'image' => 'picture'.$id.'.jpg', 'imageable_id' => $productId, 'imageable_type' => \App\Models\Product::class]);
+        }
+        $product = \App\Models\Product::findOrFail(1);
+        $service = new \App\Services\ProductImageLayout;
+        $service->save($product, Request::create('/', 'POST', ['image_layout' => ['id:2', 'id:1'], 'default_image' => 'id:1']));
+        $this->assertSame([2, 1], $product->fresh()->images->pluck('id')->all());
+        $this->assertSame(1, $product->fresh()->defaultImage()->id);
+        $this->assertSame([1, 2], $product->fresh()->gallery_images->pluck('id')->all());
+        $this->assertStringContainsString('picture1.jpg', $product->fresh()->image_m);
+        $service->save($product, Request::create('/', 'POST', ['image_layout' => ['id:2', 'id:1'], 'default_image' => 'id:2']));
+        $this->assertSame(2, $product->fresh()->defaultImage()->id);
+        $this->assertSame(1, $product->images()->where('is_default', true)->count());
+        try {
+            $service->save($product, Request::create('/', 'POST', ['image_layout' => ['id:2', 'id:3'], 'default_image' => 'id:3']));
+            $this->fail('Images belonging to another product must be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(2, $product->fresh()->defaultImage()->id);
+            $this->assertSame(0, (int) $db->table('images')->where('id', 3)->value('is_default'));
+        }
+        $service->save($product, Request::create('/', 'POST', ['images' => ['new.jpg'], 'image_layout' => ['id:2', 'upload:new.jpg', 'id:1'], 'default_image' => 'upload:new.jpg']));
+        $this->assertSame('new.jpg', $product->fresh()->defaultImage()->image);
+        $this->assertSame([0, 1, 2], $product->fresh()->images->pluck('sort_order')->all());
+        $product->defaultImage()->delete();
+        $this->assertSame(2, $product->fresh()->defaultImage()->id);
+    }
 }

@@ -125,8 +125,28 @@ class Product extends Model
 
     public function images()
     {
-        return $this->morphMany(Image::class, 'imageable');
+        return $this->morphMany(Image::class, 'imageable')->orderBy('sort_order')->orderBy('id');
     }
+
+    public function defaultImage()
+    {
+        return $this->images->first(function ($image) { return (bool) $image->is_default; }) ?: $this->images->first();
+    }
+
+    public function getGalleryImagesAttribute()
+    {
+        $default = $this->defaultImage();
+        return $this->images->sortBy(function ($image) use ($default) { return $default && $image->id === $default->id ? -1 : $image->sort_order; })->values();
+    }
+
+    public function getImageToShowAttribute() { return optional($this->defaultImage())->image; }
+    public function imageSize($size)
+    {
+        $image = $this->defaultImage();
+        return $image ? asset('images/'.$this->folder.'/'.$size.'/'.basename($image->image)) : '/images/utils/No_image_available.svg.png';
+    }
+    public function m_path() { return $this->imageSize('tm'); }
+    public function tn_path() { return $this->imageSize('tn'); }
 
     public function reviews()
     {

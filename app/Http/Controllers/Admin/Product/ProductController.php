@@ -578,13 +578,7 @@ class ProductController extends Table
 
         // $data = json_encode($product->toArray());
 
-        if (!empty($request->images)) {
-            $images =  $request->images;
-            foreach ($images as $image) {
-                $images = new Image(['image' => $image]);
-                $product->images()->save($images);
-            }
-        }
+        (new \App\Services\ProductImageLayout)->save($product, $request);
 
         (new Activity)->put("Added a product called" . $name);
         return response()->json($product);
@@ -833,13 +827,7 @@ class ProductController extends Table
 
         $data = json_encode($product->toArray());
 
-        if (!empty($request->images)) {
-            $images =  $request->images;
-            foreach ($images as $image) {
-                $images = new Image(['image' => $image]);
-                $product->images()->save($images);
-            }
-        }
+        (new \App\Services\ProductImageLayout)->save($product, $request);
 
         (new Activity)->put("Updated a product called" . $name);
 

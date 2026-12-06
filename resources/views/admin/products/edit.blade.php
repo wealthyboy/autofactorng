@@ -1,5 +1,6 @@
 @extends('admin.layouts.app')
 @section('content')
+<link rel="stylesheet" href="{{ asset('backend/product-image-layout.css').'?v='.filemtime(public_path('backend/product-image-layout.css')) }}">
 @include('admin._partials.stacked_form_labels')
 <form action="{{ route('products.update',['product'=>$product->id])  }}" class="admin-stacked-labels" method="post" data-method="POST" enctype="multipart/form-data" id="form-product">
    @method('PATCH')
@@ -195,10 +196,10 @@
                            <b>Click on anywhere to upload image</b>
                         </a>
                      </div>
-                     <div id="j-details" class="j-details">
+                     <p class="text-sm">Drag images to reorder, or use the arrow buttons. Select a default image, then save the product.</p><div id="j-details" class="j-details" data-product-image-layout>
                         @if($product->images->count())
                         @foreach($product->images as $image)
-                        <div id="{{ $image->id }}" class="j-complete">
+                        <div id="{{ $image->id }}" class="j-complete" data-image-key="id:{{ $image->id }}" @if($product->defaultImage() && $product->defaultImage()->id === $image->id) data-image-default="true" @endif>
                            <div class="j-preview">
                               <img class="img-thumnail" src="{{ $image->image_l }}">
                               <div id="remove_image" class="remove_image remove-image">
@@ -526,6 +527,7 @@
 @section('page-scripts')
 <script src="{{ asset('ckeditor/ckeditor.js') }}"></script>
 <script src="{{ asset('backend/products.js') }}"></script>
+<script src="{{ asset('backend/product-image-layout.js').'?v='.filemtime(public_path('backend/product-image-layout.js')) }}" defer></script>
 @stop
 @section('inline-scripts')
 

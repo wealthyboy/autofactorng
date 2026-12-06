@@ -20,7 +20,7 @@
 
             <div class="prod-thum col-lg-1 d-none d-lg-block d-xl-block">
                 <div id="sync2" class="owl-ca sync2">
-                    @foreach($product->images as $image)
+                    @foreach($product->gallery_images as $image)
                     <div role="button" class="th border owl-item mb-2">
                         <img src="{{ $image->image_m }}" width="110" height="110" alt="product-thumbnail" />
                     </div>
@@ -32,7 +32,7 @@
             <div class="col-lg-6  col-12 d-lg-flex justify-content-center align-items-center order-0 order-lg-0">
                 <div id="sync1" class="custom-single-carousel owl-carousel owl-theme ">
 
-                    @foreach($product->images as $image)
+                    @foreach($product->gallery_images as $image)
                     <div class="product-item">
                         <img class="product-single-image" src="{{ $image->image_l }}" alt="product" />
                     </div>
@@ -42,7 +42,7 @@
 
                 <div id="sync2" class="owl-ca d-flex flex-wrap justify-content-center sync2 d-block d-sm-none mb-4">
 
-                    @foreach($product->images as $image)
+                    @foreach($product->gallery_images as $image)
                     <div role="button" class="th border owl-item mb-2 me-3">
                         <img src="{{ $image->image_m }}" width="110" height="110" alt="product-thumbnail" />
                     </div>
