@@ -19,6 +19,9 @@
         <div class="">
             <h1 class="text-uppercase p-0">{{ optional($category)->name }}</h1>
         </div>
+        @if(isset($matchingCategories) && $matchingCategories->isNotEmpty())
+        <div class="mb-4"><h2 class="h4">Categories</h2><div class="d-flex flex-wrap gap-2">@foreach($matchingCategories as $match)<a class="btn btn-light border" href="{{ url('/products/'.$match->slug) }}">{{ $match->name }}</a>@endforeach</div></div>
+        @endif
         <products-items :brands="{{ collect($brands) }}" :prices="{{ collect($prices) }}" :dynamic-filters="{{ collect($dynamicFilters ?? []) }}" :search_filters="{{ $search_filters }}" />
     </div>
 </section>

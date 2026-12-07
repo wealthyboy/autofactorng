@@ -175,4 +175,32 @@ class OfflineOrderSubmissionTest extends TestCase
         $product->defaultImage()->delete();
         $this->assertSame(2, $product->fresh()->defaultImage()->id);
     }
+
+    public function test_smart_search_handles_typos_categories_and_exact_part_numbers()
+    {
+        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->statement('CREATE TABLE settings (id INTEGER PRIMARY KEY)');
+        $db->statement('CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, sku TEXT, allow INTEGER)');
+        $db->statement('CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT, slug TEXT)');
+        $db->table('products')->insert([
+            ['id' => 1, 'name' => 'Hydraulic Trolley Jack', 'sku' => 'JK-123', 'allow' => 1],
+            ['id' => 2, 'name' => 'Toyota Brake Pads', 'sku' => 'BP-123', 'allow' => 1],
+            ['id' => 3, 'name' => 'Hidden Jack', 'sku' => 'JK-124', 'allow' => 0],
+            ['id' => 4, 'name' => 'Jack Oil', 'sku' => 'JO-123', 'allow' => 1],
+        ]);
+        $db->table('categories')->insert(['id' => 1, 'name' => 'Trolley Jacks', 'slug' => 'trolley-jacks']);
+        Cache::flush();
+        $search = new \App\Services\SmartProductSearch;
+        foreach (['jacvk', 'javk', 'jack'] as $term) {
+            $this->assertSame([1, 4], $search->products($term)->pluck('id')->sort()->values()->all());
+            $this->assertSame([1], $search->categories($term)->pluck('id')->all());
+        }
+        $this->assertSame([2], $search->products('toyota break pad')->pluck('id')->all());
+        $this->assertSame([1], $search->products('JK123')->pluck('id')->all());
+        $this->assertCount(0, $search->products('JK125')->get());
+        $this->assertCount(0, $search->products('zzzzzz')->get());
+        $this->assertCount(0, $search->products('')->get());
+        $this->assertSame(['12a4'], $search->alternatives('12a4', ['1234']));
+    }
 }

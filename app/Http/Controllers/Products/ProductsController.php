@@ -98,9 +98,9 @@ class ProductsController extends Controller
     }
 
 
-    public function  showSearch(Category $category)
+    public function  showSearch(?Category $category)
     {
-        return $category->name == 'Spare Parts' || optional($category)->name  == 'Servicing Parts' || optional($category->parent)->name  == 'Spare Parts' ||  optional($category->parent)->name  == 'Servicing Parts' || $category->name == 'Tyres' ||  $category->name == 'Batteries' ? true : false;
+        return $category && ($category->name == 'Spare Parts' || optional($category)->name  == 'Servicing Parts' || optional($category->parent)->name  == 'Spare Parts' ||  optional($category->parent)->name  == 'Servicing Parts' || $category->name == 'Tyres' ||  $category->name == 'Batteries') ? true : false;
     }
 
 
@@ -116,7 +116,9 @@ class ProductsController extends Controller
 
         $this->clearMMYCookies($request);
 
-        $product = Product::whereRaw("REPLACE(name, '-', '') LIKE ?", ['%' . str_replace('-', '', $request->q) . '%']);
+        $smartSearch = app(\App\Services\SmartProductSearch::class);
+        $request->validate(['q' => ['required', 'string', 'max:200']]);
+        $productMatches = $smartSearch->products($request->q);
         $products = Product::where('is_available', true)->get();
 
         foreach ($products as $product) {
@@ -126,7 +128,7 @@ class ProductsController extends Controller
 
         if (null !== $request->cookie('engine_id') &&  $request->type !== 'clear') {
 
-            $q = Product::whereRaw("REPLACE(name, '-', '') LIKE ?", ['%' . str_replace('-', '', $request->q) . '%'])
+            $q = $smartSearch->products($request->q)
                 ->whereHas('make_model_year_engines', function (Builder  $builder) use ($request) {
                     $builder->where('make_model_year_engines.attribute_id', $request->cookie('model_id'));
                     $builder->where('make_model_year_engines.parent_id', $request->cookie('make_id'));
@@ -144,18 +146,14 @@ class ProductsController extends Controller
             }
         }
 
-        $normalizedSearch = strtoupper(str_replace(['-', '/', 'r', 'R'], '', $request->q));
-
-        $query = Product::whereRaw(
-                    "REPLACE(REPLACE(REPLACE(UPPER(name), '-', ''), '/', ''), 'R', '') LIKE ?",
-                    ['%' . $normalizedSearch . '%']
-        );
+        $query = $smartSearch->products($request->q);
+        $matchingCategories = $smartSearch->categories($request->q);
 
         $type = $this->getType($request);
 
         $per_page = $request->per_page ??  100;
 
-        $category = optional(optional(optional($product)->first())->categories)->first();
+        $category = optional(optional($productMatches->first())->categories)->first();
         // (new Product())->buildSearchString($category);
         // if (null !== $category ) {
 
@@ -245,7 +243,8 @@ class ProductsController extends Controller
             'search_filters',
             'brands',
             'prices',
-            'dynamicFilters'
+            'dynamicFilters',
+            'matchingCategories'
         ));
     }
 
@@ -546,43 +545,26 @@ class ProductsController extends Controller
     }
 
 
-    public function getCategory(Category $category)
+    public function getCategory(?Category $category)
     {
-        return $category->name == 'Spare Parts' || optional($category)->name  == 'Servicing Parts' || optional($category->parent)->name  == 'Spare Parts' ||  optional($category->parent)->name  == 'Servicing Parts' ? true : false;
+        return $category && ($category->name == 'Spare Parts' || optional($category)->name  == 'Servicing Parts' || optional($category->parent)->name  == 'Spare Parts' ||  optional($category->parent)->name  == 'Servicing Parts') ? true : false;
     }
 
 
     public function autoComplete(Request $request)
     {
-
-        if ($request->q) {
-
-            $categories = Category::where('name', 'like', '%' . $request->q . '%')
-                ->take(5)
-                ->pluck('name')
-                ->toArray();
-
-
-            
-
-            $normalizedSearch = strtoupper(str_replace(['-', '/', 'r', 'R'], '', $request->q));
-
-            $products = Product::whereRaw(
-                    "REPLACE(REPLACE(REPLACE(UPPER(name), '-', ''), '/', ''), 'R', '') LIKE ?",
-                    ['%' . $normalizedSearch . '%']
-                )->take(10)
-                ->get();
-
-
-            return response()->json([
-                'categories' =>  $categories,
-                'products' => $products
-            ]);
-        }
-        return [];
+        $request->validate(['q' => ['nullable', 'string', 'max:200']]);
+        $search = app(\App\Services\SmartProductSearch::class);
+        $term = trim((string) $request->q);
+        if ($term === '') return response()->json(['categories' => [], 'products' => []]);
+        $categories = $search->categories($term)->map(function ($category) {
+            return ['id' => $category->id, 'name' => $category->name, 'link' => url('/products/'.$category->slug)];
+        });
+        $products = $search->products($term)->with('images')->limit(10)->get()->map(function ($product) {
+            return ['id' => $product->id, 'name' => $product->name, 'link' => $product->link, 'image' => $product->image_m];
+        });
+        return response()->json(compact('categories', 'products'));
     }
-
-
 
     public function getType(Request $request)
     {

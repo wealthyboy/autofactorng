@@ -22,11 +22,15 @@
                 <div v-if="query" :class="[categories.length || products.length ? ' ' : dNone]"
                     class="dropdown-items position-absolute rounded-start">
                     <ul class="mt-4 p-0">
-                        <li v-for="product in products" :key="product" role="button">
-                            <a class="py-3 no-hover" :href="product.link">
-                                <div class="w-100 category-link">
-                                    {{ product.name }}
-                                </div>
+                        <li v-if="categories.length" class="px-3 fw-bold">Categories</li>
+                        <li v-for="category in categories" :key="'category-' + category.id">
+                            <a class="py-3 no-hover" :href="category.link"><div class="w-100 category-link">{{ category.name }}</div></a>
+                        </li>
+                        <li v-if="products.length" class="px-3 fw-bold">Products</li>
+                        <li v-for="product in products" :key="'product-' + product.id" role="button">
+                            <a class="py-3 no-hover d-flex align-items-center" :href="product.link">
+                                <img :src="product.image" :alt="product.name" width="44" height="44" style="object-fit:contain;margin:0 12px" />
+                                <div class="w-100 category-link">{{ product.name }}</div>
                             </a>
                         </li>
                     </ul>
@@ -49,7 +53,7 @@
     </form>
 </template>
 <script>
-import { reactive, ref } from "vue";
+import { ref } from "vue";
 import http from "../../utils/httpService";
 
 export default {
@@ -74,86 +78,44 @@ export default {
             };
         }
 
+        let sequence = 0;
         async function autoCompleteRaw () {
-            noProducts.value = false
-
-
-            $("html, body").css({
-                overflow: "hidden",
-                height: "100%",
-            });
-            let q = query.value;
-
-            if ( q =='') { 
-                $("html, body").css({
-                    overflow: "auto",
-                    height: "auto",
-                });
-            }
-
-
-
-            if (typeof q === '' || typeof q === null || typeof q == 'undefined') {
-
-                dBlock.value = "d-none";
-                return;
-            }
-
+            const requestId = ++sequence;
+            const q = (query.value || '').trim();
+            if (!q) { cancel(); isTyping.value = false; return; }
+            noProducts.value = false;
+            isTyping.value = true;
             try {
-
-
-                 
-
-                const { data: res } = await http.get("/auto-complete", {
-                    params: {
-                        q,
-                    },
-                });
-
-
-                categories.value = []
-                products.value = [];
-                noProducts.value = false
-
-                isTyping.value = false
-
-
-                 
-                if ( res.products.length) {
-                    dBlock.value = "d-block";
-                    categories.value = res.categories;
-                    products.value = res.products;
-                    noProducts.value = false
-                    return
-                } else {
-                    categories.value = []
-                    products.value = [];
-                    noProducts.value = true
-                    return
-                }
-
-            } catch (error) { }
+                const { data: res } = await http.get('/auto-complete', { params: { q } });
+                if (requestId !== sequence || q !== (query.value || '').trim()) return;
+                categories.value = res.categories || [];
+                products.value = res.products || [];
+                noProducts.value = !categories.value.length && !products.value.length;
+                dBlock.value = 'd-block';
+            } catch (error) {
+                if (requestId === sequence) { categories.value = []; products.value = []; noProducts.value = false; }
+            } finally { if (requestId === sequence) isTyping.value = false; }
         }
-
-        const autoComplete = debounce(autoCompleteRaw, 800); // Fire after 500ms of no typing
-
+        const debouncedSearch = debounce(autoCompleteRaw, 250);
+        function autoComplete() {
+            ++sequence;
+            if (!(query.value || '').trim()) { cancel(); isTyping.value = false; return; }
+            isTyping.value = true;
+            debouncedSearch();
+        }
 
         function handleFocus() {
-            console.log(true)
-          
-                isTyping.value = true;
-            
-           // autoComplete();   
+            if ((query.value || '').trim()) autoComplete();
         }
         function cancel() {
+            ++sequence;
             categories.value = [];
             products.value = [];
-            dBlock.value = "";
-            isEmpty.value = null
-            $("html, body").css({
-                overflow: "auto",
-                height: "auto",
-            });
+            noProducts.value = false;
+            dBlock.value = '';
+            isEmpty.value = null;
+            isTyping.value = false;
+            $("html, body").css({ overflow: 'auto', height: 'auto' });
         }
 
         function getSearchedName(t, n) {
