@@ -1,4 +1,6 @@
 <style>
+    .ticket-filter-actions { display:flex; gap:8px; align-items:center; }
+    .ticket-filter-actions .btn { flex:1; min-width:0; white-space:nowrap; padding-left:12px; padding-right:12px; }
     .ticket-form-card {
         border: 1px solid #e9ecef;
         border-radius: 1rem;

@@ -20,7 +20,7 @@
         <div class="col-md-2"><label class="ticket-form-label">Status</label><select name="status" class="form-control ticket-control"><option value="">All statuses</option>@foreach(\App\Models\Ticket::STATUSES as $status)<option value="{{ $status }}" @if(request('status') === $status) selected @endif>{{ $status }}</option>@endforeach</select></div>
         <div class="col-md-2"><label class="ticket-form-label" for="ticket-category">Category</label><select id="ticket-category" name="category" class="form-control ticket-control"><option value="">All categories</option>@foreach(\App\Models\Ticket::CATEGORIES as $category)<option value="{{ $category }}" @if(request('category') === $category) selected @endif>{{ $category }}</option>@endforeach</select></div>
         <div class="col-md-2"><label class="ticket-form-label" for="ticket-department">Department</label><select id="ticket-department" name="department" class="form-control ticket-control"><option value="">All departments</option>@foreach(\App\Models\Ticket::DEPARTMENTS as $department)<option value="{{ $department }}" @if(request('department') === $department) selected @endif>{{ $department }}</option>@endforeach</select></div>
-        <div class="col-md-2"><button class="btn bg-gradient-dark mb-0">Filter</button> <a href="{{ route('admin.tickets.index') }}" class="btn btn-outline-secondary mb-0">Reset</a></div>
+        <div class="col-md-2 ticket-filter-actions"><button class="btn bg-gradient-dark mb-0">Filter</button> <a href="{{ route('admin.tickets.index') }}" class="btn btn-outline-secondary mb-0">Reset</a></div>
     </form>
 </div></div>
 
