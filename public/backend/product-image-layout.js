@@ -2,6 +2,16 @@
     const gallery = document.querySelector('[data-product-image-layout]');
     if (!gallery) return;
     const form = gallery.closest('form');
+    const box = gallery.closest('.j-drop');
+    const picker = box?.querySelector('.upload_input');
+    if (box && picker) {
+        box.addEventListener('click', event => {
+            if (event.target.closest('.j-complete, button, input, select, textarea')) return;
+            if (event.target.closest('a') && !event.target.closest('.upload-text')) return;
+            event.preventDefault(); event.stopPropagation(); picker.click();
+        });
+    }
+
     const fields = document.createElement('div');
     fields.hidden = true;
     form.append(fields);
@@ -14,6 +24,8 @@
     };
     function refresh() {
         observer.disconnect();
+        const prompt = box?.querySelector('.upload-text');
+        if (prompt) { prompt.hidden = cards().length > 0; prompt.classList.toggle('hide', cards().length > 0); }
         const ready = cards().filter(card => {
             if (!card.dataset.imageKey) {
                 const upload = card.querySelector('.stored_image_url');

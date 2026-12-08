@@ -30,6 +30,7 @@
                                 <br /> <b>Email: </b>{{ $order->email }}
 
                                 <br /> <b>Phone Number: </b> {{ $order->phone_number }}
+                                <br /><b>Fulfillment:</b> {{ $order->isPickup() ? 'Pickup' : 'Delivery' }}
 
                                 </span>
                             </div>

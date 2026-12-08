@@ -552,6 +552,7 @@
                                                                   <br /> {{ $order->state }}&nbsp;
                                                                   @endif
                                                                   <br />Phone number: {{ $order->phone_number }}&nbsp;
+                                                                  @if($order->zone)<br /><strong>Zone:</strong> {{ $order->zone }}@endif
                                                                   <br />
                                                                   <div class="date">Payment Type: {{ ucfirst(implode(' ',explode('_',$order->payment_type))) ?? 'Payment on delivery'}}</div>
 

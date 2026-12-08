@@ -1,0 +1,3 @@
+<div class="card mb-4"><div class="card-header pb-0"><h6>Top-selling products</h6></div><div class="card-body px-0 pb-2"><div class="table-responsive"><table class="table align-items-center mb-0"><thead><tr><th>Product</th><th class="text-end">Units</th><th class="text-end">Sales</th></tr></thead><tbody>
+@forelse($topProducts as $product)<tr><td class="px-4 text-sm font-weight-bold">{{ $product->name }}</td><td class="text-end">{{ number_format($product->units) }}</td><td class="text-end px-4">₦{{ number_format((float) $product->sales, 2) }}</td></tr>@empty<tr><td colspan="3" class="text-center text-secondary py-4">No product sales found in this period.</td></tr>@endforelse
+</tbody></table></div></div></div>

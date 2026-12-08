@@ -243,7 +243,8 @@
           @endif
         </div>
         <div class="email"><a href="mailto:{{ $order->email }}">{{ $order->email }}</a></div>
-        <div class="email"><a href="tel:{{ $order->phone }}">{{ $order->phone_number }}</a></div>
+        <div class="email"><a href="tel:{{ $order->phone_number }}">{{ $order->phone_number }}</a></div>
+        @if($order->zone)<div class="address" style="margin-top:6px"><strong>Zone:</strong> {{ $order->zone }}</div>@endif
 
       </div>
       <div id="invoice">

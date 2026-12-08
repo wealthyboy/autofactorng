@@ -57,31 +57,41 @@ class AnalyticsController extends Controller
     public function products(Request $request)
     {
         [$from, $to] = $this->dateRange($request);
+        return view('admin.analytics.products', compact('from', 'to'));
+    }
+
+    public function productSection(Request $request, string $section)
+    {
+        abort_unless(in_array($section, ['summary', 'top', 'fast', 'low', 'slow'], true), 404);
+        [$from, $to] = $this->dateRange($request);
+        $key = 'analytics:products:v1:'.$section.':'.$from->format('Ymd').':'.$to->format('Ymd');
+        $data = \Illuminate\Support\Facades\Cache::remember($key, now()->addSeconds(60), function () use ($section, $from, $to) {
         $items = OrderedProduct::query()
             ->join('orders', 'orders.id', '=', 'ordered_products.order_id')
             ->whereBetween('orders.created_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
             ->where('orders.status', '!=', 'Cancelled');
 
-        $units = (int) (clone $items)->sum('ordered_products.quantity');
-        $sales = (float) (clone $items)->sum('ordered_products.total');
-
-        return view('admin.analytics.products', [
-            'from' => $from,
-            'to' => $to,
-            'stats' => [
+        switch ($section) {
+            case 'summary':
+                $units = (int) (clone $items)->sum('ordered_products.quantity');
+                $sales = (float) (clone $items)->sum('ordered_products.total');
+                return ['stats' => [
                 ['label' => 'Units sold', 'value' => number_format($units), 'hint' => 'Excludes cancelled orders'],
                 ['label' => 'Product sales', 'value' => $this->money($sales), 'hint' => 'Line-item revenue'],
                 ['label' => 'Average unit value', 'value' => $this->money($units ? $sales / $units : 0), 'hint' => 'Sales divided by units'],
                 ['label' => 'Low stock', 'value' => number_format(Product::where('quantity', '<=', 5)->count()), 'hint' => 'Five units or fewer'],
-            ],
-            'topProducts' => (clone $items)
+            ]];
+            case 'top':
+                return ['topProducts' => (clone $items)
                 ->selectRaw("COALESCE(NULLIF(ordered_products.product_name, ''), 'Unnamed product') as name")
                 ->selectRaw('SUM(ordered_products.quantity) as units, SUM(ordered_products.total) as sales')
-                ->groupBy('name')->orderByDesc('units')->limit(15)->get(),
-            'lowStock' => Product::select('id', 'name', 'sku', 'quantity')
+                ->groupBy('name')->orderByDesc('units')->limit(15)->get()];
+            case 'low':
+                return ['lowStock' => Product::select('id', 'name', 'sku', 'quantity')
                 ->where('quantity', '<=', 5)->whereBetween('updated_at', [$from, $to])
-                ->orderBy('quantity')->orderBy('name')->limit(15)->get(),
-            'slowProducts' => Product::select('products.id', 'products.name', 'products.sku')
+                ->orderBy('quantity')->orderBy('name')->limit(15)->get()];
+            case 'slow':
+                return ['slowProducts' => Product::select('products.id', 'products.name', 'products.sku')
                 ->where('products.created_at', '<=', $to)
                 ->whereNotExists(function ($query) use ($from, $to) {
                     $query->select(DB::raw(1))->from('ordered_products')
@@ -97,13 +107,16 @@ class AnalyticsController extends Controller
                         ->whereBetween('orders.created_at', [$from, $to]);
                 })
                 ->orderBy('products.name')
-                ->limit(15)->get(),
-            'fastProducts' => OrderedProduct::query()->join('orders', 'orders.id', '=', 'ordered_products.order_id')
+                ->limit(15)->get()];
+            case 'fast':
+                return ['fastProducts' => OrderedProduct::query()->join('orders', 'orders.id', '=', 'ordered_products.order_id')
                 ->where('orders.status', '!=', 'Cancelled')->whereBetween('orders.created_at', [$from, $to])
                 ->selectRaw("COALESCE(NULLIF(ordered_products.product_name, ''), 'Unnamed product') as name")
                 ->selectRaw('SUM(ordered_products.quantity) as units')->groupBy('name')
-                ->havingRaw('SUM(ordered_products.quantity) > 5')->orderByDesc('units')->limit(15)->get(),
-        ]);
+                ->havingRaw('SUM(ordered_products.quantity) > 5')->orderByDesc('units')->limit(15)->get()];
+        }
+        });
+        return response()->view('admin.analytics.product_sections.'.$section, $data)->header('Cache-Control', 'no-store');
     }
 
     public function all(Request $request)

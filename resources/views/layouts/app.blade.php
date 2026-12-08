@@ -97,13 +97,13 @@
    @php
       $isHomePreview = request()->is('/');
       $shareImage = $isHomePreview
-         ? 'https://autofactorng.com/images/logo/autofactor-social-logo.png'
+         ? (!empty(optional($system_settings)->meta_image) ? asset($system_settings->meta_image) : 'https://autofactorng.com/images/logo/autofactor-social-logo.png')
          : (!empty($seo['image']) ? $seo['image'] : 'https://autofactorng.com/images/logo/autofactor_logo.png');
    @endphp
    <meta property="og:image" content="{{ $shareImage }}" />
    <meta property="og:image:secure_url" content="{{ $shareImage }}" />
    <meta property="og:image:alt" content="{{ $isHomePreview ? 'Autofactorng logo' : ($seo['page_title'] ?? 'Autofactorng') }}" />
-   @if($isHomePreview)
+   @if($isHomePreview && empty(optional($system_settings)->meta_image))
    <meta property="og:image:width" content="800" />
    <meta property="og:image:height" content="800" />
    <meta property="og:image:type" content="image/png" />

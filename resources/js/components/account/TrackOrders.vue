@@ -10,7 +10,8 @@
     </div>
   </div>
  
-  <ul v-if="null !==  completed && !completed.is_cancelled" class="progress-indicator stacked nocenter mb-3">
+  <div v-if="completed.is_pickup && !completed.is_cancelled" class="alert alert-info">Pickup</div>
+  <ul v-if="null !== completed && !completed.is_cancelled && !completed.is_pickup" class="progress-indicator stacked nocenter mb-3">
     <template v-if="null !== completed">
 
       <li

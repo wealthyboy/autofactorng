@@ -2,6 +2,7 @@
 @section('content')
 <form action="{{  null !== $setting ? route('settings.update',['setting'=>$setting->id ]) : route('settings.store')  }}" method="post" enctype="multipart/form-data" id="">
     @csrf
+    @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
     @if (null !== $setting )
     @method('PATCH')
     @endif
@@ -56,7 +57,8 @@
 
                     <div class="row mt-3">
                         <div class="col-sm-12 col-12">
-                            <div class="input-group input-group-outline">
+                            <div class="mb-4"><label class="form-label" for="meta-image">Website sharing image</label><input id="meta-image" type="file" name="meta_image" accept="image/jpeg,image/png" class="form-control border p-2"><small>Image shown when the homepage is shared. JPG or PNG, up to 5 MB.</small>@if(optional($setting)->meta_image)<div class="mt-2"><img src="{{ asset($setting->meta_image) }}" alt="Current sharing image" style="max-width:180px;max-height:120px;object-fit:contain"></div>@endif</div>
+<div class="input-group input-group-outline">
                                 <label class="form-label"> Meta Title</label>
                                 <input type="text" class="form-control" name="meta_title" value="{{  null !== $setting ? $setting->meta_title : null  }}">
                             </div>

@@ -97,7 +97,8 @@ class Order extends Model
 	{
 		$zone = strtolower(trim((string) $this->zone));
 
-		return $zone === 'pickup'
+		return strtolower(trim((string) $this->status)) === 'pickup'
+            || $zone === 'pickup'
 			|| ($zone === '' && strtolower((string) $this->order_type) === 'online' && (float) $this->shipping_price === 0.0);
 	}
 
@@ -681,7 +682,7 @@ class Order extends Model
 						"Type" => 'offline',
 						"Customer Type" => $isReturningCustomer ? 'Returning' : 'New',
 						"Customer Class" => $customerClass,
-						"Status" => array_merge(self::$statuses, ['selected' => $order->status]),
+						"Status" => array_merge(self::$statuses, ['Pickup'=>'Pickup', 'selected' => $order->status]),
 						"Total" => Helper::currencyWrapper($order->total),
 						"Date" => $order->created_at->format('d-m-y'),
 					];
@@ -698,7 +699,7 @@ class Order extends Model
 					"Type" => $order->order_type,
 					"Customer Type" => $isReturningCustomer ? 'Returning' : 'New',
 					"Customer Class" => $customerClass,
-					"Status" => array_merge(self::$statuses, ['selected' => $order->status]),
+					"Status" => array_merge(self::$statuses, ['Pickup'=>'Pickup', 'selected' => $order->status]),
 					"Total" => Helper::currencyWrapper($order->total),
 					"Date" => $order->created_at->format('d-m-y'),
 				];

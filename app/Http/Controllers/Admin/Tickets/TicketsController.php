@@ -20,6 +20,7 @@ class TicketsController extends Controller
     {
         $tickets = Ticket::with(['order.user', 'creator'])->withCount('comments')
             ->when($request->boolean('trash'), function ($query) { $query->onlyTrashed(); })
+            ->when($request->filled('department'), fn ($query) => $query->where('department', $request->department))
             ->when($request->filled('category'), function ($query) use ($request) {
                 $query->where('category', $request->category);
             })
@@ -60,6 +61,7 @@ class TicketsController extends Controller
 
     public function destroy(Ticket $ticket)
     {
+        abort_unless(\App\Models\User::userHasPermission(5), 403);
         DB::transaction(function () use ($ticket) {
             $ticket->delete();
             (new Activity)->put('Deleted ticket ' . $ticket->ticket_number);
@@ -69,6 +71,7 @@ class TicketsController extends Controller
 
     public function restore($ticket)
     {
+        abort_unless(\App\Models\User::userHasPermission(5), 403);
         $ticket = Ticket::onlyTrashed()->findOrFail($ticket);
         DB::transaction(function () use ($ticket) {
             $ticket->restore();

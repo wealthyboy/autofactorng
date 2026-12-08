@@ -122,6 +122,7 @@ Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
     Route::get('promo-text/delete/{id}', 'Admin\PromoText\PromoTextController@destroy')->name('delete.promo.text');
     Route::resource('discounts', 'Admin\Discounts\DiscountsController', ['names' => 'discounts']);
 
+    Route::get('analytics/products/section/{section}', 'Admin\Analytics\AnalyticsController@productSection')->name('admin.analytics.products.section');
     Route::get('analytics/products', 'Admin\Analytics\AnalyticsController@products')->name('admin.analytics.products');
     Route::get('analytics/orders', 'Admin\Analytics\AnalyticsController@orders')->name('admin.analytics.orders');
     Route::get('analytics/customers', 'Admin\Analytics\AnalyticsController@customers')->name('admin.analytics.customers');

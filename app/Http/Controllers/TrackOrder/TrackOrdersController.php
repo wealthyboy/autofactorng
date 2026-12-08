@@ -50,6 +50,9 @@ class TrackOrdersController extends Controller
                 'user_id' => auth()->user()->id
             ]
         )->first();
+        abort_unless($order, 404);
+        $order->setAttribute('is_pickup', $order->isPickup());
+        $order->setRelation('order_statuses', $order->order_statuses->where('status', '!=', 'Pickup')->values());
         return response()->json([
             'completed' => $order,
             'status' => $order,

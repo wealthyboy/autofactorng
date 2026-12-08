@@ -472,6 +472,7 @@ class OrdersController extends Table
 		return [
 			"Processing",
 			"Refunded",
+            "Pickup",
 			"Shipped",
 			"Delivered"
 		];
@@ -611,6 +612,7 @@ class OrdersController extends Table
 				"Payment Type" => $obj->payment_type,
 				"Category" => ucfirst($obj->category ?: 'private'),
 				"Fulfillment" => optional($obj)->isPickup() ? 'Pickup' : 'Delivery',
+                "Zone" => $obj->zone ?: '---',
 				"Shipping" => Helper::currencyWrapper($obj->shipping_price),
 				"Ip Address" => optional($obj)->ip ?? '---',
 				"Referer" => optional($obj)->referer ?? '---',

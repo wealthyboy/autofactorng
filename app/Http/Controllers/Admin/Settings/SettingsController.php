@@ -25,6 +25,17 @@ class SettingsController extends Controller
 		//$this->middleware('admin'); 
 	}
 
+    private function saveMetaImage(Request $request, Setting $settings): void
+    {
+        $request->validate(['meta_image'=>['nullable','image','mimes:jpg,jpeg,png','max:5120']]);
+        if ($request->hasFile('meta_image')) {
+            $file = $request->file('meta_image');
+            $name = (string) \Illuminate\Support\Str::uuid().'.'.$file->extension();
+            $file->move(public_path('images/social'), $name);
+            $settings->meta_image = 'images/social/'.$name;
+        }
+    }
+
 	public function index()
 	{
 		$setting = Setting::first();
@@ -91,7 +102,9 @@ class SettingsController extends Controller
 		$settings->youtube_link                 = $request->youtube_link;
 		//$settings->shipping_is_free  = $request->shipping_is_free ? 1 : 0;
 		//$settings->max_file_size                =$request->max_file_size;
+		$this->saveMetaImage($request, $settings);
 		$settings->save();
+        \Illuminate\Support\Facades\Cache::forget('system_settings');
 		return \Redirect::to('/admin/settings');
 	}
 
@@ -136,7 +149,9 @@ class SettingsController extends Controller
 		//$settings->shipping_is_free  = $request->shipping_is_free ? 1 : 0;
 
 		//$settings->max_file_size                =$request->max_file_size;
+		$this->saveMetaImage($request, $settings);
 		$settings->save();
+        \Illuminate\Support\Facades\Cache::forget('system_settings');
 		//$flash = app('App\Http\Flash');
 		//$flash->success("Success","Inserted");
 		return \Redirect::to('/admin/settings');

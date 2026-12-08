@@ -30,6 +30,7 @@
                         {{ $order->address }}<br /> {{ $order->city }} &nbsp;
                         <br />{{ $order->state }}&nbsp;
                      @endif
+                     @if($order->zone)<div class="mt-2"><strong>Zone:</strong> {{ $order->zone }}</div>@endif
                   </td>
                </tr>
             </tbody>
@@ -49,9 +50,10 @@
             @csrf
             <div class="row mt-3">
 
-               <input type="hidden" name="order_id" value="{{ $order->id }}" type="text">
+               <input type="hidden" name="id" value="{{ $order->id }}" type="text">
                <div class="col-3">
-                  <select name="status" id="order-status" class="form-select  mb-3 border p-2 ps-2" aria-label=".form-select-lg">
+                  <input type="hidden" name="column" value="Status">
+                  <select name="value" id="order-status" class="form-select  mb-3 border p-2 ps-2" aria-label=".form-select-lg">
                      <option value="">Choose Status</option>
                      @foreach($statuses as $status)
                      @if ($status == $order->status)
