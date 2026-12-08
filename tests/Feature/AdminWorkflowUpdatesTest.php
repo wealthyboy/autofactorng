@@ -42,6 +42,49 @@ class AdminWorkflowUpdatesTest extends TestCase
         Schema::create('ordered_products', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('order_id'); $t->unsignedBigInteger('product_id')->nullable(); $t->string('product_name'); $t->integer('quantity'); $t->decimal('total'); });
     }
 
+    private function classRules(): void
+    {
+        Schema::create('customer_classes', function (Blueprint $t) { $t->id(); $t->string('name')->unique(); $t->string('slug')->unique(); $t->unsignedInteger('minimum_orders')->unique(); $t->timestamps(); });
+        Schema::create('activities', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('user_id'); $t->string('email'); $t->string('username'); $t->string('action'); $t->timestamps(); });
+        foreach (\App\Models\CustomerClass::DEFAULTS as $rule) \App\Models\CustomerClass::create($rule);
+        $user = new User; $user->setRawAttributes(['id'=>1,'name'=>'Admin','email'=>'admin@example.test']); Auth::setUser($user);
+    }
+
+    public function test_editing_maximum_moves_next_class_and_invalidates_cached_rules(): void
+    {
+        $this->classRules();
+        $this->assertSame('Gold Customer', \App\Models\CustomerClass::forCount(40));
+        $silver = \App\Models\CustomerClass::where('slug','silver')->first();
+        (new \App\Http\Controllers\Admin\Customers\CustomerClassesController)->update(Request::create('/classes/1','PUT',['name'=>$silver->name,'minimum_orders'=>0,'maximum_orders'=>40]),$silver);
+        $this->assertSame('Silver Customer', \App\Models\CustomerClass::forCount(40));
+        $this->assertSame('Gold Customer', \App\Models\CustomerClass::forCount(41));
+        $this->assertSame(41, \App\Models\CustomerClass::where('slug','gold')->first()->minimum_orders);
+    }
+
+    public function test_editing_both_boundaries_updates_adjacent_ranges(): void
+    {
+        $this->classRules();
+        $gold = \App\Models\CustomerClass::where('slug','gold')->first();
+        (new \App\Http\Controllers\Admin\Customers\CustomerClassesController)->update(Request::create('/classes/2','PUT',['name'=>$gold->name,'minimum_orders'=>25,'maximum_orders'=>60]),$gold);
+        foreach ([24=>'Silver Customer',25=>'Gold Customer',60=>'Gold Customer',61=>'Black Customer',80=>'Black Customer',81=>'Platinum Customer'] as $count=>$expected) {
+            $this->assertSame($expected, \App\Models\CustomerClass::forCount($count));
+        }
+    }
+
+    public function test_overlapping_class_range_is_rejected_without_partial_changes(): void
+    {
+        $this->classRules();
+        $gold = \App\Models\CustomerClass::where('slug','gold')->first();
+        try {
+            (new \App\Http\Controllers\Admin\Customers\CustomerClassesController)->update(Request::create('/classes/2','PUT',['name'=>$gold->name,'minimum_orders'=>25,'maximum_orders'=>80]),$gold);
+            $this->fail('Overlapping range was accepted');
+        } catch (\Illuminate\Validation\ValidationException $error) {
+            $this->assertArrayHasKey('maximum_orders', $error->errors());
+        }
+        $this->assertSame(31,$gold->fresh()->minimum_orders);
+        $this->assertSame(51,\App\Models\CustomerClass::where('slug','black')->first()->minimum_orders);
+    }
+
     public function test_department_filter_combines_with_category_and_status(): void
     {
         foreach ([['Logistics','Refund','Open'],['Accounts','Refund','Open'],['Logistics','Wallet','Open']] as $i=>$values) {

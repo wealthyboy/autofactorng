@@ -17,7 +17,11 @@ class CustomerClassesController extends Controller
         return view('admin.customer_classes.index', ['classes' => CustomerClass::orderBy('minimum_orders')->get()]);
     }
     public function create() { return view('admin.customer_classes.form', ['customerClass' => new CustomerClass]); }
-    public function edit(CustomerClass $customerClass) { return view('admin.customer_classes.form', compact('customerClass')); }
+    public function edit(CustomerClass $customerClass)
+    {
+        $nextClass = CustomerClass::where('minimum_orders', '>', $customerClass->minimum_orders)->orderBy('minimum_orders')->first();
+        return view('admin.customer_classes.form', compact('customerClass', 'nextClass'));
+    }
     private function validated(Request $request, CustomerClass $customerClass): array
     {
         return $request->validate([
@@ -38,15 +42,39 @@ class CustomerClassesController extends Controller
     public function update(Request $request, CustomerClass $customerClass)
     {
         $data = $this->validated($request, $customerClass);
-        DB::transaction(function () use ($data, $customerClass) {
-            $class = CustomerClass::lockForUpdate()->findOrFail($customerClass->id);
+        $range = $request->validate(['maximum_orders'=>['nullable','integer','min:0','max:999999999']]);
+        DB::transaction(function () use ($data, $range, $request, $customerClass) {
+            $classes = CustomerClass::orderBy('minimum_orders')->lockForUpdate()->get();
+            $position = $classes->search(fn ($item) => $item->id === $customerClass->id);
+            abort_if($position === false, 404);
+            $class = $classes[$position];
+            $previous = $position > 0 ? $classes[$position - 1] : null;
+            $next = $classes[$position + 1] ?? null;
+            $afterNext = $classes[$position + 2] ?? null;
+            $minimum = (int) $data['minimum_orders'];
+            if ($previous && $minimum <= $previous->minimum_orders) {
+                throw ValidationException::withMessages(['minimum_orders'=>'The minimum must be greater than the previous class minimum ('.$previous->minimum_orders.').']);
+            }
+            $maximum = $request->exists('maximum_orders') ? ($range['maximum_orders'] ?? null) : ($next ? $next->minimum_orders - 1 : null);
+            if ($next) {
+                if ($maximum === null || (int) $maximum < $minimum) {
+                    throw ValidationException::withMessages(['maximum_orders'=>'Enter a maximum greater than or equal to this class minimum.']);
+                }
+                if ($afterNext && (int) $maximum + 1 >= $afterNext->minimum_orders) {
+                    throw ValidationException::withMessages(['maximum_orders'=>'This range would overlap '.$afterNext->name.'. Adjust that class first.']);
+                }
+                $nextMinimum = (int) $maximum + 1;
+            } elseif ($maximum !== null) {
+                throw ValidationException::withMessages(['maximum_orders'=>'The highest class has no upper limit. Add another class to set an upper boundary.']);
+            }
             if ($class->minimum_orders === 0 && (int) $data['minimum_orders'] !== 0) {
                 throw ValidationException::withMessages(['minimum_orders' => 'The starting class must remain at zero orders so every customer has a class.']);
             }
             $class->update($data);
+            if ($next) $next->update(['minimum_orders'=>$nextMinimum]);
             (new Activity)->put('Updated customer class '.$class->name);
         });
-        return redirect()->route('admin.customer-classes.index')->with('success', 'Customer class updated.');
+        return redirect()->route('admin.customer-classes.index')->with('success', 'Customer class range updated. Customer classifications now use the new boundaries.');
     }
     public function destroy(CustomerClass $customerClass)
     {
