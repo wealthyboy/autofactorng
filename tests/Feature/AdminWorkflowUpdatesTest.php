@@ -148,6 +148,35 @@ class AdminWorkflowUpdatesTest extends TestCase
         $controller->export(Request::create('/admin/orders/export', 'POST'));
     }
 
+    public function test_order_page_scripts_render_as_javascript_inside_the_admin_layout(): void
+    {
+        $originalUri = $_SERVER['REQUEST_URI'] ?? null;
+        $_SERVER['REQUEST_URI'] = '/admin/orders';
+        try {
+            $controller = new OrdersController;
+            $pages = [
+                'const checkedOrders' => view('admin.orders.index', [
+                    'orders' => ['unique' => $controller->unique(), 'routes' => $controller->routes()],
+                ]),
+                'setSubmitting(true)' => $controller->create(Request::create('/admin/orders/create'))
+                    ->with('errors', new \Illuminate\Support\ViewErrorBag),
+            ];
+            foreach ($pages as $marker => $page) {
+                $document = new \DOMDocument();
+                $document->loadHTML($page->render(), LIBXML_NOERROR | LIBXML_NOWARNING);
+                $scripts = (new \DOMXPath($document))->query('//script[contains(., "'.$marker.'")]');
+                $this->assertSame(1, $scripts->length);
+                $this->assertStringNotContainsString('<script', $scripts->item(0)->textContent);
+            }
+        } finally {
+            if ($originalUri === null) {
+                unset($_SERVER['REQUEST_URI']);
+            } else {
+                $_SERVER['REQUEST_URI'] = $originalUri;
+            }
+        }
+    }
+
     public function test_existing_offline_submission_cannot_send_another_receipt_after_cache_expiry(): void
     {
         require_once database_path('migrations/2026_12_12_150000_add_offline_submission_key_to_orders.php');

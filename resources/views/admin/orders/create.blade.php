@@ -278,7 +278,6 @@
 </style>
 @stop
 @section('inline-scripts')
-<script>
 (() => {
     const form = document.querySelector('.order-admin-form');
     const button = form.querySelector('[data-order-submit]');
@@ -300,7 +299,4 @@
     });
     window.addEventListener('pageshow', () => setSubmitting(false));
 })();
-</script>
-
-
 @stop

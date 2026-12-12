@@ -12,7 +12,6 @@
 <script src="{{ asset('backend/products.js') }}"></script>
 @stop
 @section('inline-scripts')
-<script>
 (() => {
    const table = document.getElementById('form-table');
    if (!table) return;
@@ -40,5 +39,4 @@
       });
    });
 })();
-</script>
 @stop
