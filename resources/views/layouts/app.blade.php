@@ -96,17 +96,21 @@
    <meta property="og:description" content="{{ isset($seo['page_meta_description']) ? $seo['page_meta_description'] : optional($system_settings)->meta_description }}">
    @php
       $isHomePreview = request()->is('/');
+      $customHomepageShareImage = optional($system_settings)->meta_image;
+      $homepageSharePath = $customHomepageShareImage ?: 'images/logo/autofactor-social-logo.png';
       $shareImage = $isHomePreview
-         ? (!empty(optional($system_settings)->meta_image) ? asset($system_settings->meta_image) : 'https://autofactorng.com/images/logo/autofactor-social-logo.png')
+         ? asset($homepageSharePath)
          : (!empty($seo['image']) ? $seo['image'] : 'https://autofactorng.com/images/logo/autofactor_logo.png');
+      $homepageShareFile = public_path($homepageSharePath);
+      $homepageShareSize = $isHomePreview && is_file($homepageShareFile) ? getimagesize($homepageShareFile) : false;
    @endphp
    <meta property="og:image" content="{{ $shareImage }}" />
    <meta property="og:image:secure_url" content="{{ $shareImage }}" />
-   <meta property="og:image:alt" content="{{ $isHomePreview ? 'Autofactorng logo' : ($seo['page_title'] ?? 'Autofactorng') }}" />
-   @if($isHomePreview && empty(optional($system_settings)->meta_image))
-   <meta property="og:image:width" content="800" />
-   <meta property="og:image:height" content="800" />
-   <meta property="og:image:type" content="image/png" />
+   <meta property="og:image:alt" content="{{ $isHomePreview ? 'Autofactorng' : ($seo['page_title'] ?? 'Autofactorng') }}" />
+   @if($homepageShareSize)
+   <meta property="og:image:width" content="{{ $homepageShareSize[0] }}" />
+   <meta property="og:image:height" content="{{ $homepageShareSize[1] }}" />
+   <meta property="og:image:type" content="{{ $homepageShareSize['mime'] }}" />
    @endif
    <meta name="twitter:image" content="{{ $shareImage }}" />
    <meta name="twitter:site" content="@autofactorng">

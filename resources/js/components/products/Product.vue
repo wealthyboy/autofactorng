@@ -27,7 +27,7 @@
             </div>
 
             <div class="product-details product-grid-details">
-                <h4 :class="{ title: product.str_len > 30 }" class="product-title mb-3 fs-5 Grid product-grid-title">
+                <h4 class="product-title mb-3 fs-5 Grid product-grid-title">
                     <a :href="product.link">{{ product.name }}</a>
                 </h4>
 
@@ -42,41 +42,33 @@
                 </div>
                 <!-- End .product-container -->
 
-                <p v-if="product.show_fit_text" class="product-description mt-2 w-100">
+                <div class="product-grid-purchase">
+                    <div v-if="product.show_fit_text" class="product-description mt-2 w-100">
+                        <check-vehicle :fitText="product.fitText" />
+                    </div>
 
-                    <check-vehicle :fitText="product.fitText" />
-                </p>
+                    <div class="price-box mt-3">
+                        <template v-if="product.discounted_price">
+                            <span itemprop="Price" class="old-price me-3 bold text-danger">{{ product.currency
+                            }}{{ product.formatted_price }}</span>
+                            <span itemprop="Price" class="product-price bold">{{ product.currency
+                            }}{{ product.formatted_sale_price }}</span>
+                        </template>
+                        <template v-else>
+                            <span itemprop="Price" class="product-price bold">{{ product.currency
+                            }}{{ product.formatted_price }}</span>
+                        </template>
+                    </div>
 
-                <div class="price-box mt-3">
-                    <template v-if="product.discounted_price">
-                        <span itemprop="Price" class="old-price me-3 bold text-danger">{{ product.currency
-                        }}{{ product.formatted_price }}</span>
-                        <span itemprop="Price" class="product-price bold">{{ product.currency
-                        }}{{ product.formatted_sale_price }}</span>
-                    </template>
-                    <template v-else>
-                        <span itemprop="Price" class="product-price bold">{{ product.currency
-                        }}{{ product.formatted_price }}</span>
-                    </template>
+                    <div class="product-action text-left">
+                        <a @click.prevent="addToCart($event, product.id)" href="#"
+                            :class="{ 'pe-none disabled': !product.in_stock || carts.some(c => c.product_id == product.id) }"
+                            class="btn-icon d-flex btn-add-cart product-type-simple text-white">
+                            <i class="icon-shopping-cart me-2"></i>
+                            <span class="fs">{{ carts.some(c => c.product_id == product.id) ? "ITEM ADDED" : "ADD TO CART" }}</span>
+                        </a>
+                    </div>
                 </div>
-
-                <div class="product-action text-left">
-                     <a @click.prevent="addToCart($event, product.id)" href="#" :class="[
-                    carts.find((c) => c.product_id == product.id) ||
-                        
-                        !product.in_stock
-                        ? 'pe-none disabled'
-                        : null,
-                ]" class="btn-icon  d-flex  btn-add-cart product-type-simple text-white">
-                    <i class="icon-shopping-cart me-2"></i>
-                    <span class="fs">{{
-                        carts.find((c) => c.product_id == product.id)
-                        ? "ITEM ADDED"
-                        : "ADD TO CART"
-                    }}</span>
-                </a>
-                </div>
-                <!-- End .price-box -->
             </div>
             <!-- End .product-details -->
         </div>
@@ -107,7 +99,7 @@
         </div>
 
         <div class="product-details">
-            <h4 :class="{ 'title': product.str_len > 30 }" class="product-title    title">
+            <h4 class="product-title product-list-title">
                 <a :href="product.link">{{ product.name }} </a>
             </h4>
             <div class="mb-3 fs-5 fw-bold text-black product-note">{{ product.note }}</div>
@@ -257,23 +249,25 @@ export default {
     width: 100%;
 }
 
-.product-grid-card .product-grid-title,
-.product-grid-card .product-grid-title > a {
-    width: 100%;
-}
-
-.product-grid-card .product-grid-title > a {
+.product-grid-title,
+.product-list-title,
+.product-grid-title > a,
+.product-list-title > a {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    overflow-wrap: anywhere;
+    text-overflow: clip !important;
     white-space: normal !important;
 }
 
-.product-grid-card .price-box {
-    width: 100%;
-    margin-top: auto !important;
+.product-grid-purchase {
+    margin-top: auto;
 }
 
+.product-grid-card .price-box,
 .product-grid-card .product-action {
     width: 100%;
-    margin-top: 0.75rem;
 }
 
 .product-grid-card .product-action .btn-add-cart {
@@ -281,32 +275,13 @@ export default {
 }
 
 @media (max-width: 575.98px) {
-    /*
-     * Mobile product cards should align by layout, not by giving the title a
-     * fake fixed height. Text stays compact while the price/action area is
-     * pushed to the bottom by the flex layout above.
-     */
     .product-grid-card .product-grid-details {
-        position: relative !important;
         min-width: 0;
-        padding: 0.75rem 0.65rem 10.25rem !important;
+        padding: 0.75rem 0.65rem 1rem !important;
     }
 
-    h4.product-title.title {
-        height: 42px !important;
-        max-height: 42px !important;
-        overflow: hidden !important;
-    }
-
-    /* Mobile product names: never more than two lines. */
-    h4.product-title > a {
-        display: -webkit-box !important;
-        overflow: hidden !important;
-        white-space: normal !important;
-        text-overflow: ellipsis !important;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        line-clamp: 2;
+    .product-grid-title > a,
+    .product-list-title > a {
         line-height: 1.3 !important;
     }
 
@@ -314,11 +289,9 @@ export default {
     .product-grid-card .product-grid-note {
         display: block !important;
         min-width: 0;
-        max-width: 100%;
         margin: 0 0 0.45rem !important;
-        overflow: hidden !important;
-        white-space: nowrap !important;
-        text-overflow: ellipsis !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere;
         line-height: 1.3 !important;
     }
 
@@ -337,32 +310,16 @@ export default {
         margin: 0.35rem 0 0 !important;
     }
 
-    /* Mobile footer: keep the price and Add to Cart aligned at the bottom of every card. */
     .product-grid-card .price-box {
-        position: absolute !important;
-        left: 0.65rem;
-        right: 0.65rem;
-        bottom: 5.65rem;
         display: flex;
         align-items: baseline;
         flex-wrap: wrap;
         gap: 0.3rem 0.45rem;
-        width: auto;
-        margin: 0 !important;
-        padding: 0 !important;
+        margin: 0.75rem 0 !important;
     }
 
     .product-grid-card .price-box .old-price {
         margin-right: 0 !important;
-    }
-
-    .product-grid-card .product-action {
-        position: absolute !important;
-        left: 0.65rem;
-        right: 0.65rem;
-        bottom: 1rem;
-        width: auto;
-        margin: 0 !important;
     }
 
     .product-grid-card .product-action .btn-add-cart {

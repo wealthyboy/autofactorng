@@ -103,6 +103,8 @@ Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
     Route::post('category/delete/image', 'Admin\Category\CategoryController@undo');
     Route::resource('reviews',  'Admin\Reviews\ReviewsController', ['names' => 'admin.reviews']);
     Route::get('orders/products/search', 'Admin\Orders\OrdersController@searchProducts')->name('admin.orders.products.search');
+    Route::get('orders/export', 'Admin\Orders\OrdersController@export')->name('admin.orders.export.all');
+    Route::post('orders/export', 'Admin\Orders\OrdersController@export')->name('admin.orders.export.selected');
     Route::resource('orders', 'Admin\Orders\OrdersController', ['names' => 'admin.orders']);
     Route::get('tickets/order-preview', 'Admin\Tickets\TicketsController@orderPreview')->name('admin.tickets.order-preview');
     Route::post('tickets/{ticket}/comments', 'Admin\Tickets\TicketsController@addComment')->name('admin.tickets.comments.store');

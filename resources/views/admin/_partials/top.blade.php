@@ -13,7 +13,10 @@
 
 
 
-            @if ( isset($models['unique']['export']) && $models['unique']['export'])
+            @if (!empty($models['unique']['export_orders']))
+            <button type="submit" form="order-export-selection" class="btn btn-outline-primary btn-sm mb-0" data-export-selected disabled>Export selected</button>
+            <a href="{{ route('admin.orders.export.all') }}" class="btn btn-outline-primary btn-sm mb-0">Export all orders</a>
+            @elseif ( isset($models['unique']['export']) && $models['unique']['export'])
             <a href="/admin/export?model={{$models['unique']['export_name']}}&name={{$name}}" class="btn btn-outline-primary btn-sm export mb-0 mt-sm-0 mt-1" data-type="csv" type="button" name="button">Export</a>
             @endif
 

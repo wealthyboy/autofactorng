@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Admin\Orders;
 
 use App\DataTable\Table;
+use App\Exports\OrdersExport;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Maatwebsite\Excel\Facades\Excel;
 
 use App\Models\Order;
 use App\Models\User;
@@ -63,6 +66,20 @@ class OrdersController extends Table
 		return view('admin.orders.index', compact('orders'));
 	}
 
+	public function export(Request $request)
+	{
+		User::canTakeAction(User::canAccessExport);
+		$selected = null;
+		if ($request->isMethod('post')) {
+			$selected = $request->validate([
+				'selected' => 'required|array|min:1|max:150',
+				'selected.*' => 'required|integer|min:1|distinct',
+			], ['selected.required' => 'Select at least one order to export.'])['selected'];
+		}
+
+		return Excel::download(new OrdersExport($selected), 'orders.csv', \Maatwebsite\Excel\Excel::CSV);
+	}
+
 	public function invoice($id)
 	{
 		$order = Order::with('ordered_products')->findOrFail($id);
@@ -106,10 +123,9 @@ class OrdersController extends Table
 
 	public function store(Request $request)
 	{
-		//try {
-		//DB::beginTransaction();
 		$validated = $request->validate([
 			'category' => 'required|in:private,business,indrive',
+			'discount' => 'required_with:percentage_type|nullable|numeric',
 		], [
 			'category.required' => 'Please choose a customer type.',
 			'category.in' => 'Please choose a valid customer type.',
@@ -131,7 +147,19 @@ class OrdersController extends Table
 		$input['status'] = "Confirmed";
 		$order = new Order;
 		$order->fill($input);
-		$order->save();
+		$submission = $request->input('_submission_id');
+		if ($submission) {
+			$order->offline_submission_key = hash('sha256', $request->user()->id.':'.strtolower($submission));
+		}
+		try {
+			$order->save();
+		} catch (QueryException $exception) {
+			if ($submission && Order::where('offline_submission_key', $order->offline_submission_key)->exists()) {
+				return redirect()->route('admin.orders.index')
+					->with('success', 'This order has already been submitted. Please check the order list.');
+			}
+			throw $exception;
+		}
 
 		$this->subscribeToMailchimp($request->email, $request->first_name, $request->last_name);
 
@@ -212,11 +240,6 @@ class OrdersController extends Table
 		$sub_total = array_sum($total);
 		$shipping = $request->shipping_price;
 		$heavy_or_large_item = $request->heavy_item_price;
-
-
-		if ($request->filled('percentage_type') && !$request->filled('discount')) {
-			dd("Please enter a discount");
-		}
 
 
 		if ($request->percentage_type == 'percentage') {
@@ -460,9 +483,8 @@ class OrdersController extends Table
 			'add' => true,
 			'delete' => false,
 			'destroy' => true,
-			'export' => true,
+			'export_orders' => true,
 			'order' => true,
-			'export_name' => 'OrdersExport',
 			'show_checkbox' => true
 		];
 	}

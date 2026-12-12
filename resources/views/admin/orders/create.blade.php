@@ -1,7 +1,7 @@
 @extends('admin.layouts.app')
 @section('content')
 <form action="{{ route('admin.orders.store') }}" class="order-admin-form" method="post">
-<input type="hidden" name="_submission_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+<input type="hidden" name="_submission_id" value="{{ old('_submission_id', (string) \Illuminate\Support\Str::uuid()) }}">
    @csrf
    <div class="row">
       <div class="col-md-10">
@@ -156,10 +156,13 @@
                </div>
 
                <div class="d-flex justify-content-end mt-4">
-                  <button type="submit" name="submit" id="" class="btn bg-gradient-dark m-0 ms-2">
-                     <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
-                     <span id="submit-product-form-text">Submit</span>
+                  <button type="submit" data-order-submit class="btn bg-gradient-dark m-0 ms-2">
+                     Submit
                   </button>
+                  <div class="d-none align-items-center gap-2 py-2" data-order-saving role="status">
+                     <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                     Creating order…
+                  </div>
                </div>
             </div>
          </div>
@@ -276,19 +279,27 @@
 @stop
 @section('inline-scripts')
 <script>
-document.querySelector('.order-admin-form').addEventListener('submit', function (event) {
-    if (this.dataset.submitting === 'true') { event.preventDefault(); return; }
-    if (event.defaultPrevented) return;
-    this.dataset.submitting = 'true';
-    this.querySelectorAll('[type="submit"]').forEach(function (button) { button.disabled = true; });
-    document.getElementById('submit-product-form-text').textContent = 'Submitting…';
-});
-window.addEventListener('pageshow', function () {
-    var form = document.querySelector('.order-admin-form');
-    delete form.dataset.submitting;
-    form.querySelectorAll('[type="submit"]').forEach(function (button) { button.disabled = false; });
-    document.getElementById('submit-product-form-text').textContent = 'Submit';
-});
+(() => {
+    const form = document.querySelector('.order-admin-form');
+    const button = form.querySelector('[data-order-submit]');
+    const saving = form.querySelector('[data-order-saving]');
+
+    function setSubmitting(submitting) {
+        button.disabled = submitting;
+        button.classList.toggle('d-none', submitting);
+        saving.classList.toggle('d-none', !submitting);
+        saving.classList.toggle('d-flex', submitting);
+    }
+
+    form.addEventListener('submit', event => {
+        if (button.disabled) {
+            event.preventDefault();
+        } else if (!event.defaultPrevented) {
+            setSubmitting(true);
+        }
+    });
+    window.addEventListener('pageshow', () => setSubmitting(false));
+})();
 </script>
 
 

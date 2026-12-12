@@ -3,14 +3,20 @@
 namespace App\Exports;
 
 use App\Http\Helper;
-use App\Models\Customer;
-use App\Models\CustomerWarehouse;
 use App\Models\Order;
-use App\Models\User;
-use Carbon\Carbon;
+use Maatwebsite\Excel\Concerns\FromQuery;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithMapping;
 
-class OrdersExport extends Exporter
+class OrdersExport implements FromQuery, WithHeadings, WithMapping
 {
+    private $selected;
+
+    public function __construct(?array $selected = null)
+    {
+        $this->selected = $selected;
+    }
+
     public function headings(): array
     {
         return [
@@ -27,33 +33,27 @@ class OrdersExport extends Exporter
         ];
     }
 
-    public function collection()
+    public function query()
     {
+        return Order::query()->with('user:id,name,last_name')->orderBy('id')
+            ->when($this->selected !== null, function ($query) {
+                $query->whereKey($this->selected);
+            });
+    }
 
-        ini_set('memory_limit', -1);
-        // $items = data_get($this->filter, 'items', []);
-        $query = Order::query();
-        // if (!data_get($this->filter, 'all_items')) {
-        //   $query->whereIn('customer_id', $items);
-        // }r
-
-        $orders = $query->get();
-
-
-
-        return $orders->map(function (Order $order) {
-            return [
-                $order->id,
-                $order->invoice,
-                null !== $order->user ? $order->user->fullname() : $order->fullName(),
-                $order->email,
-                $order->phone_number,
-                $order->payment,
-                $order->order_type,
-                $order->status,
-                Helper::currencyWrapper($order->total),
-                $order->created_at->format('d-m-y'),
-            ];
-        });
+    public function map($order): array
+    {
+        return [
+            $order->id,
+            $order->invoice,
+            $order->user ? $order->user->fullname() : $order->fullName(),
+            $order->email,
+            $order->phone_number,
+            $order->payment_type ?: $order->payment,
+            $order->order_type,
+            $order->status,
+            Helper::currencyWrapper($order->total),
+            optional($order->created_at)->format('d-m-y'),
+        ];
     }
 }

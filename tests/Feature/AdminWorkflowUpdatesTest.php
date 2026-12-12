@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use App\Models\{Order, User, Ticket};
 use App\Http\Controllers\Admin\Tickets\TicketsController;
 use App\Http\Controllers\Admin\Analytics\AnalyticsController;
+use App\Http\Controllers\Admin\Orders\OrdersController;
 
 class AdminWorkflowUpdatesTest extends TestCase
 {
@@ -126,6 +127,48 @@ class AdminWorkflowUpdatesTest extends TestCase
         $view = (new AnalyticsController)->products(Request::create('/admin/analytics/products'));
         $this->assertSame('admin.analytics.products', $view->name());
         $this->assertSame([], DB::getQueryLog());
+    }
+
+    public function test_order_exports_write_only_selected_rows_or_the_complete_list(): void
+    {
+        foreach ([1, 2, 3] as $id) {
+            DB::table('orders')->insert(['id' => $id, 'invoice' => 'INV-'.$id,
+                'status' => 'Confirmed', 'created_at' => '2026-12-12 12:00:00']);
+        }
+        $controller = new OrdersController;
+        foreach (['POST' => ['INV-2', 'INV-3'], 'GET' => ['INV-1', 'INV-2', 'INV-3']] as $method => $expected) {
+            $response = $controller->export(Request::create('/admin/orders/export', $method, ['selected' => [2, 3]]));
+            $file = $response->getFile()->openFile('r');
+            $file->setFlags(\SplFileObject::READ_CSV | \SplFileObject::SKIP_EMPTY | \SplFileObject::DROP_NEW_LINE);
+            $rows = iterator_to_array($file);
+            $this->assertSame('Invoice', array_shift($rows)[1]);
+            $this->assertSame($expected, array_column($rows, 1));
+        }
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $controller->export(Request::create('/admin/orders/export', 'POST'));
+    }
+
+    public function test_existing_offline_submission_cannot_send_another_receipt_after_cache_expiry(): void
+    {
+        require_once database_path('migrations/2026_12_12_150000_add_offline_submission_key_to_orders.php');
+        (new \AddOfflineSubmissionKeyToOrders)->up();
+        $token = '822e4e1c-f612-44e0-a28a-e4f982173cc1';
+        DB::table('orders')->insert([
+            'status' => 'Confirmed', 'order_type' => 'Offline', 'offline_submission_key' => hash('sha256', '7:'.$token),
+        ]);
+        \Illuminate\Support\Facades\Mail::fake();
+        \Illuminate\Support\Facades\Bus::fake();
+        $request = Request::create('/admin/orders', 'POST', [
+            'category' => 'private', '_submission_id' => $token, 'email' => 'customer@example.test',
+        ]);
+        $request->setUserResolver(function () { return (object) ['id' => 7]; });
+
+        // The request reached the controller because its cache reservation was lost.
+        $response = (new OrdersController)->store($request);
+        $this->assertSame(route('admin.orders.index'), $response->getTargetUrl());
+        $this->assertSame(1, Order::count());
+        \Illuminate\Support\Facades\Mail::assertNothingQueued();
+        \Illuminate\Support\Facades\Bus::assertNothingDispatched();
     }
 
     public function test_each_product_section_renders_independently(): void

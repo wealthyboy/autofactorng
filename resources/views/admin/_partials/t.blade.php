@@ -106,7 +106,7 @@
 
                                 <th data-sortable="" class="">
                                     <div class="form-check ">
-                                        <input onclick="$('input[name*=\'selected[]\']').prop('checked', this.checked)" class="form-check-input" type="checkbox" id="customCheck5">
+                                        <input onclick="$(this.form).find('input[name=\'selected[]\']').prop('checked', this.checked)" class="form-check-input" type="checkbox" id="customCheck5" aria-label="Select all rows on this page">
                                     </div>
                                 </th>
                                 @endif
