@@ -37,6 +37,7 @@ class Order extends Model
 
 	protected $casts = [
 		'is_indrive_order' => 'boolean',
+		'shipping_details' => 'array',
 	];
 
 	public static $statuses = [
@@ -119,8 +120,9 @@ class Order extends Model
 		$cart  = new Cart();
 		$inv = substr(rand(100000, time()), 0, 7);
 
+		$shippingAddress = optional($user->active_address);
 		$order->user_id = $user->id;
-		$order->address_id = optional($user->active_address)->id;
+		$order->address_id = $shippingAddress->id;
 		$order->coupon = $input['coupon'] ?? null;
 		$isPickup = data_get($input, 'delivery_option') === 'pickup' || data_get($input, 'zone') === 'Pickup';
 		$order->heavy_item_price = $isPickup ? 0 : data_get($input, 'heavy_item_price');
@@ -130,8 +132,8 @@ class Order extends Model
 		$order->payment_type = $payment_method;
 		$order->allow_review = 1;
 		$order->total = $input['total'];
-		$order->first_name = optional($user->active_address)->first_name ?: $user->name;
-		$order->last_name = optional($user->active_address)->last_name ?: $user->last_name;
+		$order->first_name = $shippingAddress->first_name ?: $user->name;
+		$order->last_name = $shippingAddress->last_name ?: $user->last_name;
 		$order->email = $user->email;
 		$order->tracking = rand(100000, time());
 		$order->order_type = "Online";
@@ -142,10 +144,16 @@ class Order extends Model
 			: (in_array($user->customer_status, ['private', 'business'], true) ? $user->customer_status : 'private');
 		$order->source_channel = $order->is_indrive_order ? 'indrive' : session('acquisition_source');
 		$order->indrive_driver_id = $order->is_indrive_order ? ($user->indrive_driver_id ?: session('indrive_driver_id')) : null;
-		$order->phone_number = $user->phone_number;
-		$order->address = optional($user->active_address)->address;
-		$order->city = optional($user->active_address)->city;
-		$order->state = optional(optional($user->active_address)->address_state)->name;
+		$order->phone_number = $shippingAddress->phone_number ?: $user->phone_number;
+		$order->address = $shippingAddress->address;
+		$order->city = $shippingAddress->city;
+		$order->state = $shippingAddress->state;
+		$order->shipping_details = [
+			'email' => $shippingAddress->email ?: $user->email,
+			'address_2' => $shippingAddress->address_2,
+			'postcode' => $shippingAddress->postcode,
+			'country' => $shippingAddress->shippingCountry(),
+		];
 		$order->zone = data_get($input, 'zone');
 		if (! $order->zone && (float) data_get($input, 'shipping_price', 0) === 0.0 && data_get($input, 'delivery_option') === 'pickup') {
 			$order->zone = 'Pickup';

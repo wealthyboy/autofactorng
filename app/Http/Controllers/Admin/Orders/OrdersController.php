@@ -127,6 +127,11 @@ class OrdersController extends Table
 			'category' => 'required|in:private,business,indrive',
 			'discount' => 'required_with:percentage_type|nullable|numeric',
 			'state' => 'nullable|string|max:255',
+			'city' => 'nullable|string|max:255',
+			'address_2' => 'nullable|string|max:255',
+			'postcode' => 'nullable|string|max:255',
+			'shipping_country' => 'nullable|string|max:255',
+			'shipping_email' => 'nullable|email|max:255',
 		], [
 			'category.required' => 'Please choose a customer type.',
 			'category.in' => 'Please choose a valid customer type.',
@@ -137,7 +142,7 @@ class OrdersController extends Table
 		//dd($request->all());
 		$email = explode(',', $request->email);
 		$user = User::where('email', $email[0])->first();
-		$input = $request->except('_token', '_submission_id');
+		$input = $request->except('_token', '_submission_id', 'shipping_details', 'shipping_email', 'address_2', 'postcode', 'shipping_country');
 		$input['invoice'] = $inv;
 		$input['order_type'] = "Offline";
 		$requestedCategory = strtolower((string) $validated['category']);
@@ -148,6 +153,12 @@ class OrdersController extends Table
 		$input['status'] = "Confirmed";
 		$order = new Order;
 		$order->fill($input);
+		$order->shipping_details = [
+			'email' => $validated['shipping_email'] ?? null,
+			'address_2' => $validated['address_2'] ?? null,
+			'postcode' => $validated['postcode'] ?? null,
+			'country' => $validated['shipping_country'] ?? null,
+		];
 		$submission = $request->input('_submission_id');
 		if ($submission) {
 			$order->offline_submission_key = hash('sha256', $request->user()->id.':'.strtolower($submission));
@@ -505,24 +516,43 @@ class OrdersController extends Table
 	{
 		User::canTakeAction(User::canCreate);
 
-		$order = Order::with(['user', 'orderEmail', 'address.address_state'])->findOrFail($id);
+		$order = Order::with(['user', 'orderEmail', 'address.address_state.parent'])->findOrFail($id);
 		$customerDetails = $this->customerDetailsForOrder($order);
-		$shippingAddress = $order->getRelation('address');
+		$shippingAddress = optional($order->getRelation('address'));
+		$orderEmail = optional($order->orderEmail);
+		$customer = optional($order->user);
 
 		// Prefill the repeat-order form with the original order's shipping details.
-		$order->address = $order->address ?: (optional($shippingAddress)->address ?: optional($order->orderEmail)->address);
-		$order->state = $order->state ?: optional($shippingAddress)->state;
+		$order->address = $order->address ?: ($shippingAddress->address ?: $orderEmail->address);
+		$order->state = $order->state ?: $shippingAddress->state;
+		$order->city = $order->city ?: $shippingAddress->city;
+		$order->first_name = trim($order->fullName())
+			?: trim($shippingAddress->first_name . ' ' . $shippingAddress->last_name)
+			?: trim((string) $orderEmail->fullname)
+			?: trim($customer->name . ' ' . $customer->last_name);
+		$order->last_name = '';
+
+		$shippingDetails = $order->shipping_details;
+		$linkedPhone = $shippingAddress->phone_number;
+		if ($shippingDetails === null && strtolower((string) $order->order_type) === 'online') {
+			// Older online orders stored the account phone even when checkout had a shipping number.
+			$order->phone_number = $linkedPhone ?: $order->phone_number;
+		}
+		$order->phone_number = $order->phone_number ?: ($linkedPhone ?: ($orderEmail->phone ?: $customer->phone_number));
+		$shippingDetails = $shippingDetails ?? [
+			'email' => $shippingAddress->email ?: ($orderEmail->email ?: $order->email),
+			'address_2' => $shippingAddress->address_2,
+			'postcode' => $shippingAddress->postcode,
+			'country' => $shippingAddress->shippingCountry(),
+		];
 
 		$order->email = $customerDetails['email'];
-		$order->first_name = $customerDetails['full_name'];
-		$order->last_name = '';
-		$order->phone_number = $customerDetails['phone_number'];
 		$order->payment_type = $customerDetails['payment_type'];
 		$order->category = $customerDetails['category'];
 
 		$statuses = static::order_status();
 
-		return view('admin.orders.create', compact('order', 'statuses'));
+		return view('admin.orders.create', compact('order', 'statuses', 'shippingDetails'));
 	}
 
 	private function customerDetailsForOrder(Order $order): array
@@ -531,7 +561,6 @@ class OrdersController extends Table
 		$orderEmail = $order->orderEmail;
 
 		if ($user) {
-			$fullName = trim((string) $user->name . ' ' . (string) $user->last_name);
 			$category = $order->category ?: 'private';
 
 			if ($user->is_indrive_customer) {
@@ -542,8 +571,6 @@ class OrdersController extends Table
 
 			return [
 				'email' => $user->email ?: $order->email,
-				'full_name' => $fullName !== '' ? $fullName : trim((string) $order->fullName()),
-				'phone_number' => $user->phone_number ?: $order->phone_number,
 				'payment_type' => $order->payment_type ?: optional($orderEmail)->payment,
 				'category' => $category,
 			];
@@ -552,8 +579,6 @@ class OrdersController extends Table
 		if ($orderEmail) {
 			return [
 				'email' => $orderEmail->email ?: $order->email,
-				'full_name' => $orderEmail->fullname ?: trim((string) $order->fullName()),
-				'phone_number' => $orderEmail->phone ?: $order->phone_number,
 				'payment_type' => $orderEmail->payment ?: $order->payment_type,
 				'category' => $order->category ?: 'private',
 			];
@@ -561,8 +586,6 @@ class OrdersController extends Table
 
 		return [
 			'email' => $order->email,
-			'full_name' => trim((string) $order->fullName()),
-			'phone_number' => $order->phone_number,
 			'payment_type' => $order->payment_type,
 			'category' => $order->category ?: 'private',
 		];

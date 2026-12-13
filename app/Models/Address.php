@@ -31,6 +31,11 @@ class Address extends Model
         return $this->belongsTo(Location::class, 'state_id');
     }
 
+    public function shippingCountry(): ?string
+    {
+        return $this->country ?: data_get($this, 'address_state.parent.name');
+    }
+
     public function getStateAttribute()
     {
         return optional($this->address_state)->name;

@@ -140,11 +140,10 @@ class AddressController extends Controller
         $address->last_name   =  $request->last_name;
         $address->address     =  $request->address;
         $address->address_2   =  $request->address_2;
-        //$address->email           =  $request->email;
         $address->is_active =  false;
         $address->city  =  $request->city;
         $address->state_id =  $request->state_id;
-        $address->save();
+        $this->saveShippingAddress($request, $address);
         $addresses =  Address::where(['user_id' =>  \Auth::id(), 'is_active' => true])->first();
 
 
@@ -213,12 +212,31 @@ class AddressController extends Controller
         $address->last_name = $request->last_name;
         $address->address = $request->address;
         $address->address_2 = $request->address_2;
-        $address->email = $request->email;
-        $address->phone_number = $request->phone_number;
         $address->city =  $request->city;
         $address->state_id = $request->state_id;
-        $address->save();
+        $this->saveShippingAddress($request, $address);
         //Get The Address
         return $this->allAddress();
     }
+    private function saveShippingAddress(Request $request, Address $address): void
+    {
+        $fields = $request->validate([
+            'email' => 'sometimes|nullable|email|max:255',
+            'phone_number' => 'sometimes|nullable|string|max:255',
+            'postal_code' => 'sometimes|nullable|string|max:255',
+            'country_id' => 'sometimes|nullable|integer|exists:locations,id',
+        ]);
+
+        foreach (['email' => 'email', 'phone_number' => 'phone_number', 'postal_code' => 'postcode'] as $input => $column) {
+            if (array_key_exists($input, $fields)) {
+                $address->{$column} = $fields[$input];
+            }
+        }
+        if (!empty($fields['country_id'])) {
+            $address->country = Location::find($fields['country_id'])->name;
+        }
+
+        $address->save();
+    }
+
 }

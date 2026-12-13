@@ -66,42 +66,67 @@ class OfflineOrderSubmissionTest extends TestCase
         $this->assertSame(0, $runs);
     }
 
-    public function test_admin_repeat_order_uses_the_original_shipping_address_and_state()
+    public function test_admin_repeat_order_prefills_the_saved_shipping_details()
     {
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
         $db = \Illuminate\Support\Facades\DB::connection();
-        $db->statement('CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, address_id INTEGER, address TEXT, state TEXT)');
-        $db->statement('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT)');
-        $db->statement('CREATE TABLE addresses (id INTEGER PRIMARY KEY, user_id INTEGER, address TEXT, state_id INTEGER, is_active INTEGER)');
-        $db->statement('CREATE TABLE locations (id INTEGER PRIMARY KEY, name TEXT)');
-        $db->statement('CREATE TABLE order_emails (id INTEGER PRIMARY KEY, order_id INTEGER, address TEXT)');
-        $db->table('users')->insert(['id' => 1, 'name' => 'Ada', 'email' => 'ada@example.test']);
-        $db->table('locations')->insert([['id' => 1, 'name' => 'Ogun'], ['id' => 2, 'name' => 'Abuja']]);
-        $db->table('addresses')->insert([
-            ['id' => 1, 'user_id' => 1, 'address' => 'Linked shipping address', 'state_id' => 1, 'is_active' => 0],
-            ['id' => 2, 'user_id' => 1, 'address' => 'Current profile address', 'state_id' => 2, 'is_active' => 1],
+        $db->statement('CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, address_id INTEGER, address TEXT, city TEXT, state TEXT, first_name TEXT, last_name TEXT, email TEXT, phone_number TEXT, order_type TEXT)');
+        require_once database_path('migrations/2026_12_13_200000_add_shipping_details_to_orders.php');
+        (new \AddShippingDetailsToOrders)->up();
+        $db->statement('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT, phone_number TEXT)');
+        $db->statement('CREATE TABLE addresses (id INTEGER PRIMARY KEY, user_id INTEGER, address TEXT, address_2 TEXT, city TEXT, state_id INTEGER, postcode TEXT, is_active INTEGER, first_name TEXT, last_name TEXT, email TEXT, phone_number TEXT)');
+        $db->statement('CREATE TABLE locations (id INTEGER PRIMARY KEY, name TEXT, parent_id INTEGER)');
+        $db->statement('CREATE TABLE order_emails (id INTEGER PRIMARY KEY, order_id INTEGER, address TEXT, fullname TEXT, email TEXT, phone TEXT)');
+        $db->table('users')->insert(['id' => 1, 'name' => 'Ada', 'email' => 'account@example.test', 'phone_number' => '0100']);
+        $db->table('locations')->insert([
+            ['id' => 1, 'name' => 'Ogun', 'parent_id' => 3],
+            ['id' => 2, 'name' => 'Lagos', 'parent_id' => 3],
+            ['id' => 3, 'name' => 'Nigeria', 'parent_id' => null],
         ]);
+        $linked = [
+            'user_id' => 1, 'address' => 'Linked shipping address', 'address_2' => 'Linked flat',
+            'city' => 'Abeokuta', 'state_id' => 1, 'postcode' => '110001', 'is_active' => 0,
+            'first_name' => 'Linked', 'last_name' => 'Recipient', 'email' => 'linked@example.test', 'phone_number' => '0200',
+        ];
+        $db->table('addresses')->insert($linked + ['id' => 1]);
+        $db->table('addresses')->insert(array_replace($linked, [
+            'id' => 2, 'is_active' => 1, 'address' => 'Current profile address',
+            'first_name' => 'Active', 'email' => 'active@example.test', 'phone_number' => '0900',
+        ]));
+        $savedDetails = ['email' => 'parcel@example.test', 'address_2' => 'Original flat', 'postcode' => '100001', 'country' => 'Nigeria'];
         $db->table('orders')->insert([
-            ['id' => 1, 'user_id' => 1, 'address_id' => 1, 'address' => 'Original checkout address', 'state' => 'Lagos'],
-            ['id' => 2, 'user_id' => 1, 'address_id' => 1, 'address' => null, 'state' => null],
-            ['id' => 3, 'user_id' => null, 'address_id' => null, 'address' => null, 'state' => null],
-            ['id' => 4, 'user_id' => 1, 'address_id' => null, 'address' => null, 'state' => null],
+            'id' => 1, 'user_id' => 1, 'address_id' => 1, 'address' => 'Original checkout address',
+            'city' => 'Ikeja', 'state' => 'Lagos', 'first_name' => 'Original', 'last_name' => 'Recipient',
+            'phone_number' => '0300', 'order_type' => 'Online', 'shipping_details' => json_encode($savedDetails),
         ]);
-        $db->table('order_emails')->insert(['order_id' => 3, 'address' => 'Order email address']);
+        $db->table('orders')->insert(['id' => 2, 'user_id' => 1, 'address_id' => 1, 'phone_number' => '0100', 'order_type' => 'Online']);
+        $db->table('orders')->insert(['id' => 3]);
+        $db->table('orders')->insert(['id' => 4, 'user_id' => 1]);
+        $db->table('order_emails')->insert(['order_id' => 3, 'address' => 'Order email address', 'fullname' => 'Email Recipient', 'email' => 'email@example.test', 'phone' => '0400']);
 
         $controller = new \App\Http\Controllers\Admin\Orders\OrdersController;
         foreach ([
-            1 => ['Original checkout address', 'Lagos'],
-            2 => ['Linked shipping address', 'Ogun'],
-            3 => ['Order email address', null],
-            4 => [null, null],
-        ] as $id => [$address, $state]) {
+            1 => ['Original Recipient', 'Original checkout address', 'Ikeja', 'Lagos', '0300', $savedDetails],
+            2 => ['Linked Recipient', 'Linked shipping address', 'Abeokuta', 'Ogun', '0200',
+                ['email' => 'linked@example.test', 'address_2' => 'Linked flat', 'postcode' => '110001', 'country' => 'Nigeria']],
+            3 => ['Email Recipient', 'Order email address', null, null, '0400',
+                ['email' => 'email@example.test', 'address_2' => null, 'postcode' => null, 'country' => null]],
+            4 => ['Ada', null, null, null, '0100',
+                ['email' => null, 'address_2' => null, 'postcode' => null, 'country' => null]],
+        ] as $id => [$name, $address, $city, $state, $phone, $details]) {
             $view = $controller->edit($id);
             $this->assertSame('admin.orders.create', $view->getName());
-            $order = $view->getData()['order'];
+            $data = $view->getData();
+            $order = $data['order'];
+            $this->assertSame($name, $order->first_name);
+            $this->assertSame('', $order->last_name);
             $this->assertSame($address, $order->address);
+            $this->assertSame($city, $order->city);
             $this->assertSame($state, $order->state);
+            $this->assertSame($phone, $order->phone_number);
+            $this->assertSame($details, $data['shippingDetails']);
         }
+        $this->assertSame('account@example.test', $controller->edit(1)->getData()['order']->email);
         $this->assertNull($db->table('orders')->where('id', 2)->value('address'));
     }
 

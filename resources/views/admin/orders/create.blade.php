@@ -53,13 +53,13 @@
                   <div class="col-sm-12 mt-3 col-12">
                      <div class="input-group input-group-outline">
                         <label class="form-label" for="order-full-name">Full Name</label>
-                        <input id="order-full-name" type="text" value="{{ isset($order) ? $order->first_name : null }}" class="form-control" required name="first_name">
+                        <input id="order-full-name" type="text" value="{{ old('first_name', $order->first_name ?? '') }}" class="form-control" required name="first_name">
                      </div>
                   </div>
                   <div class="col-sm-12 col-12 mt-3">
                      <div class="input-group input-group-outline">
-                        <label class="form-label" for="order-phone-number">Phone Number</label>
-                        <input id="order-phone-number" name="phone_number" value="{{ isset($order) ? $order->phone_number : null }}" class="form-control " type="text" required>
+                        <label class="form-label" for="order-phone-number">Shipping Phone Number</label>
+                        <input id="order-phone-number" name="phone_number" value="{{ old('phone_number', $order->phone_number ?? '') }}" class="form-control" type="tel" required>
                      </div>
                   </div>
                   <div class="col-sm-12 col-12 mt-3">
@@ -71,16 +71,46 @@
                </div>
 
                <div class="row mt-3 g-3">
-                  <div class="col-md-8 col-12">
+                  <div class="col-md-6 col-12">
                      <div class="input-group input-group-outline">
                         <label class="form-label" for="address">Shipping Address</label>
                         <input type="text" value="{{ old('address', $order->address ?? '') }}" class="form-control" name="address" id="address" required>
+                     </div>
+                  </div>
+                  <div class="col-md-6 col-12">
+                     <div class="input-group input-group-outline">
+                        <label class="form-label" for="order-address-line-2">Address Line 2</label>
+                        <input type="text" value="{{ old('address_2', $shippingDetails['address_2'] ?? '') }}" class="form-control" name="address_2" id="order-address-line-2" maxlength="255">
+                     </div>
+                  </div>
+                  <div class="col-md-4 col-12">
+                     <div class="input-group input-group-outline">
+                        <label class="form-label" for="order-shipping-city">City</label>
+                        <input type="text" value="{{ old('city', $order->city ?? '') }}" class="form-control" name="city" id="order-shipping-city" maxlength="255">
                      </div>
                   </div>
                   <div class="col-md-4 col-12">
                      <div class="input-group input-group-outline">
                         <label class="form-label" for="order-shipping-state">State</label>
                         <input type="text" value="{{ old('state', $order->state ?? '') }}" class="form-control" name="state" id="order-shipping-state" maxlength="255">
+                     </div>
+                  </div>
+                  <div class="col-md-4 col-12">
+                     <div class="input-group input-group-outline">
+                        <label class="form-label" for="order-shipping-postcode">Postcode</label>
+                        <input type="text" value="{{ old('postcode', $shippingDetails['postcode'] ?? '') }}" class="form-control" name="postcode" id="order-shipping-postcode" maxlength="255">
+                     </div>
+                  </div>
+                  <div class="col-md-4 col-12">
+                     <div class="input-group input-group-outline">
+                        <label class="form-label" for="order-shipping-country">Country</label>
+                        <input type="text" value="{{ old('shipping_country', $shippingDetails['country'] ?? '') }}" class="form-control" name="shipping_country" id="order-shipping-country" maxlength="255">
+                     </div>
+                  </div>
+                  <div class="col-md-8 col-12">
+                     <div class="input-group input-group-outline">
+                        <label class="form-label" for="order-shipping-email">Shipping Email</label>
+                        <input type="email" value="{{ old('shipping_email', $shippingDetails['email'] ?? '') }}" class="form-control" name="shipping_email" id="order-shipping-email" maxlength="255">
                      </div>
                   </div>
                </div>

@@ -11,6 +11,11 @@ class Location extends Model
 {
     use HasFactory, HasChildren;
 
+    public function parent()
+    {
+        return $this->belongsTo(self::class, 'parent_id');
+    }
+
     public function children()
     {
         return $this->hasMany(Location::class, 'parent_id', 'id');

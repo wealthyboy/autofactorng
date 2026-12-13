@@ -24,9 +24,10 @@ class AddressResource extends JsonResource
             'phone_number'      => $this->phone_number,
             'city'         => $this->city,
             'state'        => optional($this->address_state)->name,
-            'country'      => optional($this->address_country)->name ,
+            'country'      => $this->shippingCountry(),
+            'postal_code'  => $this->postcode,
             'state_id'        => $this->state_id,
-            'country_id'      => $this->country_id,
+            'country_id'      => $this->country_id ?: optional($this->address_state)->parent_id,
             'is_active'    => $this->is_active  
         ];
     }
