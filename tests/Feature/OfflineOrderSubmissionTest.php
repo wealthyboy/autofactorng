@@ -275,6 +275,10 @@ class OfflineOrderSubmissionTest extends TestCase
             ['id' => 9, 'name' => 'Disc Rotor', 'sku' => '019', 'barcode' => null, 'allow' => 1],
             ['id' => 10, 'name' => 'Genuine Disc Rotor Kit', 'sku' => 'AF-10', 'barcode' => null, 'allow' => 1],
             ['id' => 11, 'name' => 'Tyre 195/65R15', 'sku' => 'AF-11', 'barcode' => null, 'allow' => 1],
+            ['id' => 12, 'name' => 'Bosch Oil Filter F026407199', 'sku' => null, 'barcode' => null, 'allow' => 1],
+            ['id' => 13, 'name' => 'Other Filter F026471990', 'sku' => '149719987', 'barcode' => null, 'allow' => 1],
+            ['id' => 14, 'name' => 'Short Reference', 'sku' => 'F02649199Z', 'barcode' => null, 'allow' => 1],
+            ['id' => 15, 'name' => 'Alternative Filter', 'sku' => 'F110007199', 'barcode' => null, 'allow' => 1],
         ]);
         $db->table('categories')->insert(['id' => 1, 'name' => 'Trolley Jacks', 'slug' => 'trolley-jacks']);
         Cache::flush();
@@ -291,7 +295,11 @@ class OfflineOrderSubmissionTest extends TestCase
         $this->assertSame(['12a4'], $search->alternatives('12a4', ['1234']));
         $this->assertSame([7, 8], $search->products('7199')->orderBy('id')->pluck('id')->all());
         $db->table('products')->whereIn('id', [7, 8])->update(['allow' => 0]);
-        $this->assertSame([5], $search->products('7199')->pluck('id')->all());
+        $this->assertSame([5, 12, 15], $search->products('7199')->orderBy('id')->pluck('id')->all());
+        $this->assertSame([12], $search->products('bosch 7199')->pluck('id')->all());
+        $this->assertSame([12], $search->products('026407199')->pluck('id')->all());
+        $this->assertSame([12], $search->products('F026407199')->pluck('id')->all());
+        $this->assertSame([], $search->products('199')->pluck('id')->all());
         $this->assertSame([5], $search->products('BR 7199')->pluck('id')->all());
         $this->assertSame([5], $search->products('brake 7199')->pluck('id')->all());
         $this->assertSame([11], $search->products('195/65 R15')->pluck('id')->all());

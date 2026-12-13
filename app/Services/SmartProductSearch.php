@@ -118,7 +118,7 @@ class SmartProductSearch
         if (ctype_digit($text)) {
             return $query->where(function (Builder $match) use ($text) {
                 foreach (['sku', 'barcode', 'name'] as $column) {
-                    $this->orWhereNumber($match, $column, $text);
+                    $this->orWhereNumber($match, $column, $text, true);
                 }
             });
         }
@@ -126,7 +126,7 @@ class SmartProductSearch
         $groups = $this->groups($tokens);
         $query->where(function (Builder $match) use ($groups, $text, $compact) {
             $match->where(function (Builder $title) use ($groups) {
-                $this->matchGroups($title, $groups, ['name', 'sku']);
+                $this->matchGroups($title, $groups, ['name', 'sku'], true);
             })->orWhereHas('searchAliases', function (Builder $aliases) use ($groups) {
                 $this->matchGroups($aliases, $groups, ['phrase']);
             });
@@ -151,25 +151,36 @@ class SmartProductSearch
         return "LOWER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE($column, '-', ''), '/', ''), ' ', ''), '.', ''), '_', ''))";
     }
 
-    private function orWhereNumber(Builder $query, string $column, string $number): void
+    private function orWhereNumber(Builder $query, string $column, string $number, bool $allowReferenceSuffix): void
     {
-        // A complete digit run can appear inside a reference like ABC-7199.
-        if ($query->getModel()->getConnection()->getDriverName() === 'sqlite') {
-            $query->orWhereRaw("(' ' || $column || ' ') GLOB ?", ['*[^0-9]'.$number.'[^0-9]*']);
+        // Match a complete digit run, such as 7199 in ABC-7199.
+        $pattern = '(^|[^0-9])'.$number.'([^0-9]|$)';
+        if ($allowReferenceSuffix && strlen($number) >= 4) {
+            // Also match the end of a longer letter-and-number reference, such as F026407199.
+            $pattern .= '|(^|[^A-Za-z0-9])[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*[0-9]'
+                .$number.'([^A-Za-z0-9]|$)';
+        }
+
+        $connection = $query->getModel()->getConnection();
+        if ($connection->getDriverName() === 'sqlite') {
+            $connection->getReadPdo()->sqliteCreateFunction('matches_part_number', static function ($value, $regex): int {
+                return $value !== null && preg_match('~'.$regex.'~', (string) $value) === 1 ? 1 : 0;
+            }, 2);
+            $query->orWhereRaw("matches_part_number($column, ?) = 1", [$pattern]);
             return;
         }
 
-        $query->orWhereRaw("$column REGEXP ?", ['(^|[^0-9])'.$number.'([^0-9]|$)']);
+        $query->orWhereRaw("$column REGEXP ?", [$pattern]);
     }
 
-    private function matchGroups(Builder $query, array $groups, array $columns): void
+    private function matchGroups(Builder $query, array $groups, array $columns, bool $allowReferenceSuffix = false): void
     {
         foreach ($groups as $variants) {
-            $query->where(function (Builder $part) use ($variants, $columns) {
+            $query->where(function (Builder $part) use ($variants, $columns, $allowReferenceSuffix) {
                 foreach ($variants as $variant) {
                     foreach ($columns as $column) {
                         if (ctype_digit($variant)) {
-                            $this->orWhereNumber($part, $column, $variant);
+                            $this->orWhereNumber($part, $column, $variant, $allowReferenceSuffix);
                         } else {
                             $part->orWhereRaw("$column LIKE ? ESCAPE '!'", [$this->like($variant)]);
                         }
