@@ -94,6 +94,35 @@ class Order extends Model
 		return $this->belongsTo(Address::class);
 	}
 
+	public function shippingContact(): array
+	{
+		$this->loadMissing(['address', 'orderEmail']);
+		// The order also has an address column, so read the relationship explicitly.
+		$address = optional($this->getRelation('address'));
+		$address->loadMissing('address_state.parent');
+		$orderEmail = optional($this->orderEmail);
+		$snapshot = $this->shipping_details;
+		$savedName = trim($this->fullName());
+		$linkedName = trim($address->first_name . ' ' . $address->last_name) ?: trim((string) $orderEmail->fullname);
+		$linkedPhone = $address->phone_number ?: $orderEmail->phone;
+
+		// Legacy checkout could copy the account name and phone into the order.
+		$preferLinkedContact = $snapshot === null && strtolower((string) $this->order_type) !== 'offline' && !$this->isPickup();
+
+		return [
+			'name' => $preferLinkedContact ? ($linkedName ?: $savedName) : ($savedName ?: $linkedName),
+			'phone_number' => $preferLinkedContact ? ($linkedPhone ?: $this->phone_number) : ($this->phone_number ?: $linkedPhone),
+			'address' => $this->address ?: ($address->address ?: $orderEmail->address),
+			'city' => $this->city ?: $address->city,
+			'state' => $this->state ?: $address->state,
+		] + ($snapshot ?? [
+			'email' => $address->email ?: ($orderEmail->email ?: $this->email),
+			'address_2' => $address->address_2,
+			'postcode' => $address->postcode,
+			'country' => $address->shippingCountry(),
+		]);
+	}
+
 	public function isPickup()
 	{
 		$zone = strtolower(trim((string) $this->zone));
@@ -132,8 +161,8 @@ class Order extends Model
 		$order->payment_type = $payment_method;
 		$order->allow_review = 1;
 		$order->total = $input['total'];
-		$order->first_name = $shippingAddress->first_name ?: $user->name;
-		$order->last_name = $shippingAddress->last_name ?: $user->last_name;
+		$order->first_name = $isPickup ? ($shippingAddress->first_name ?: $user->name) : $shippingAddress->first_name;
+		$order->last_name = $isPickup ? ($shippingAddress->last_name ?: $user->last_name) : $shippingAddress->last_name;
 		$order->email = $user->email;
 		$order->tracking = rand(100000, time());
 		$order->order_type = "Online";

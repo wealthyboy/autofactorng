@@ -69,8 +69,10 @@ class OfflineOrderSubmissionTest extends TestCase
     public function test_admin_repeat_order_prefills_the_saved_shipping_details()
     {
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
+        app('events')->forget('composing: *');
+        app('events')->forget('composing: admin.*');
         $db = \Illuminate\Support\Facades\DB::connection();
-        $db->statement('CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, address_id INTEGER, address TEXT, city TEXT, state TEXT, first_name TEXT, last_name TEXT, email TEXT, phone_number TEXT, order_type TEXT)');
+        $db->statement('CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, address_id INTEGER, address TEXT, city TEXT, state TEXT, first_name TEXT, last_name TEXT, email TEXT, phone_number TEXT, order_type TEXT, shipping_price REAL)');
         require_once database_path('migrations/2026_12_13_200000_add_shipping_details_to_orders.php');
         (new \AddShippingDetailsToOrders)->up();
         $db->statement('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT, phone_number TEXT)');
@@ -97,9 +99,12 @@ class OfflineOrderSubmissionTest extends TestCase
         $db->table('orders')->insert([
             'id' => 1, 'user_id' => 1, 'address_id' => 1, 'address' => 'Original checkout address',
             'city' => 'Ikeja', 'state' => 'Lagos', 'first_name' => 'Original', 'last_name' => 'Recipient',
-            'phone_number' => '0300', 'order_type' => 'Online', 'shipping_details' => json_encode($savedDetails),
+            'phone_number' => '0300', 'order_type' => 'Online', 'shipping_price' => 1500, 'shipping_details' => json_encode($savedDetails),
         ]);
-        $db->table('orders')->insert(['id' => 2, 'user_id' => 1, 'address_id' => 1, 'phone_number' => '0100', 'order_type' => 'Online']);
+        $db->table('orders')->insert([
+            'id' => 2, 'user_id' => 1, 'address_id' => 1, 'first_name' => 'Ada', 'last_name' => 'Account',
+            'phone_number' => '0100', 'order_type' => 'Online', 'shipping_price' => 1500,
+        ]);
         $db->table('orders')->insert(['id' => 3]);
         $db->table('orders')->insert(['id' => 4, 'user_id' => 1]);
         $db->table('order_emails')->insert(['order_id' => 3, 'address' => 'Order email address', 'fullname' => 'Email Recipient', 'email' => 'email@example.test', 'phone' => '0400']);
@@ -111,22 +116,29 @@ class OfflineOrderSubmissionTest extends TestCase
                 ['email' => 'linked@example.test', 'address_2' => 'Linked flat', 'postcode' => '110001', 'country' => 'Nigeria']],
             3 => ['Email Recipient', 'Order email address', null, null, '0400',
                 ['email' => 'email@example.test', 'address_2' => null, 'postcode' => null, 'country' => null]],
-            4 => ['Ada', null, null, null, '0100',
+            4 => ['', null, null, null, null,
                 ['email' => null, 'address_2' => null, 'postcode' => null, 'country' => null]],
         ] as $id => [$name, $address, $city, $state, $phone, $details]) {
             $view = $controller->edit($id);
             $this->assertSame('admin.orders.create', $view->getName());
             $data = $view->getData();
-            $order = $data['order'];
-            $this->assertSame($name, $order->first_name);
-            $this->assertSame('', $order->last_name);
-            $this->assertSame($address, $order->address);
-            $this->assertSame($city, $order->city);
-            $this->assertSame($state, $order->state);
-            $this->assertSame($phone, $order->phone_number);
-            $this->assertSame($details, $data['shippingDetails']);
+            $expected = [
+                'name' => $name, 'phone_number' => $phone, 'address' => $address, 'city' => $city, 'state' => $state,
+            ] + $details;
+            $this->assertSame($expected, $data['shippingDetails']);
+
+            $order = \App\Models\Order::findOrFail($id);
+            $this->assertSame($expected, $order->shippingContact());
+            $shippingBlock = view('admin.orders.shipping-address', ['order' => $order, 'shippingDetails' => $expected])->render();
+            $this->assertStringNotContainsString('Ada', $shippingBlock);
+            $this->assertStringNotContainsString('Current profile address', $shippingBlock);
+            if ($name !== '') {
+                $this->assertStringContainsString($name, $shippingBlock);
+                $this->assertStringContainsString($address, $shippingBlock);
+                $this->assertStringContainsString($phone, $shippingBlock);
+            }
         }
-        $this->assertSame('account@example.test', $controller->edit(1)->getData()['order']->email);
+        $this->assertSame('account@example.test', $controller->edit(1)->getData()['customerDetails']['email']);
         $this->assertNull($db->table('orders')->where('id', 2)->value('address'));
     }
 

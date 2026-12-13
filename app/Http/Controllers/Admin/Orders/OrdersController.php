@@ -518,41 +518,9 @@ class OrdersController extends Table
 
 		$order = Order::with(['user', 'orderEmail', 'address.address_state.parent'])->findOrFail($id);
 		$customerDetails = $this->customerDetailsForOrder($order);
-		$shippingAddress = optional($order->getRelation('address'));
-		$orderEmail = optional($order->orderEmail);
-		$customer = optional($order->user);
+		$shippingDetails = $order->shippingContact();
 
-		// Prefill the repeat-order form with the original order's shipping details.
-		$order->address = $order->address ?: ($shippingAddress->address ?: $orderEmail->address);
-		$order->state = $order->state ?: $shippingAddress->state;
-		$order->city = $order->city ?: $shippingAddress->city;
-		$order->first_name = trim($order->fullName())
-			?: trim($shippingAddress->first_name . ' ' . $shippingAddress->last_name)
-			?: trim((string) $orderEmail->fullname)
-			?: trim($customer->name . ' ' . $customer->last_name);
-		$order->last_name = '';
-
-		$shippingDetails = $order->shipping_details;
-		$linkedPhone = $shippingAddress->phone_number;
-		if ($shippingDetails === null && strtolower((string) $order->order_type) === 'online') {
-			// Older online orders stored the account phone even when checkout had a shipping number.
-			$order->phone_number = $linkedPhone ?: $order->phone_number;
-		}
-		$order->phone_number = $order->phone_number ?: ($linkedPhone ?: ($orderEmail->phone ?: $customer->phone_number));
-		$shippingDetails = $shippingDetails ?? [
-			'email' => $shippingAddress->email ?: ($orderEmail->email ?: $order->email),
-			'address_2' => $shippingAddress->address_2,
-			'postcode' => $shippingAddress->postcode,
-			'country' => $shippingAddress->shippingCountry(),
-		];
-
-		$order->email = $customerDetails['email'];
-		$order->payment_type = $customerDetails['payment_type'];
-		$order->category = $customerDetails['category'];
-
-		$statuses = static::order_status();
-
-		return view('admin.orders.create', compact('order', 'statuses', 'shippingDetails'));
+		return view('admin.orders.create', compact('shippingDetails', 'customerDetails'));
 	}
 
 	private function customerDetailsForOrder(Order $order): array
@@ -595,7 +563,8 @@ class OrdersController extends Table
 	public function show($id)
 	{
 
-		$order = Order::find($id);
+		$order = Order::findOrFail($id);
+		$shippingDetails = $order->shippingContact();
 		// load product relation for ordered products so admin table can show images
 		$order->loadMissing('ordered_products.product');
 		$statuses = static::order_status();
@@ -631,7 +600,7 @@ class OrdersController extends Table
 		$objs = $this->showData($id);
 		$no_card = false;
 
-		return view('admin.orders.show', compact('objs', 'no_card', 'summaries', 'orders', 'statuses', 'order', 'sub_total'));
+		return view('admin.orders.show', compact('objs', 'no_card', 'summaries', 'orders', 'statuses', 'order', 'sub_total', 'shippingDetails'));
 	}
 
 
