@@ -70,15 +70,19 @@
                   </div>
                </div>
 
-               <div class="row mt-3">
-                  <div class="col-sm-12 col-12">
+               <div class="row mt-3 g-3">
+                  <div class="col-md-8 col-12">
                      <div class="input-group input-group-outline">
-                        <label class="form-label" for="address">Address</label>
-                        <input type="text" value="{{ isset($order) ? $order->address : null }}" class="form-control" name="address" id="address" required>
+                        <label class="form-label" for="address">Shipping Address</label>
+                        <input type="text" value="{{ old('address', $order->address ?? '') }}" class="form-control" name="address" id="address" required>
                      </div>
                   </div>
-
-
+                  <div class="col-md-4 col-12">
+                     <div class="input-group input-group-outline">
+                        <label class="form-label" for="order-shipping-state">State</label>
+                        <input type="text" value="{{ old('state', $order->state ?? '') }}" class="form-control" name="state" id="order-shipping-state" maxlength="255">
+                     </div>
+                  </div>
                </div>
 
                <div class="row mt-3">

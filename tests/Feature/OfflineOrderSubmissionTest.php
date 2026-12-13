@@ -66,6 +66,45 @@ class OfflineOrderSubmissionTest extends TestCase
         $this->assertSame(0, $runs);
     }
 
+    public function test_admin_repeat_order_uses_the_original_shipping_address_and_state()
+    {
+        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->statement('CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, address_id INTEGER, address TEXT, state TEXT)');
+        $db->statement('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT)');
+        $db->statement('CREATE TABLE addresses (id INTEGER PRIMARY KEY, user_id INTEGER, address TEXT, state_id INTEGER, is_active INTEGER)');
+        $db->statement('CREATE TABLE locations (id INTEGER PRIMARY KEY, name TEXT)');
+        $db->statement('CREATE TABLE order_emails (id INTEGER PRIMARY KEY, order_id INTEGER, address TEXT)');
+        $db->table('users')->insert(['id' => 1, 'name' => 'Ada', 'email' => 'ada@example.test']);
+        $db->table('locations')->insert([['id' => 1, 'name' => 'Ogun'], ['id' => 2, 'name' => 'Abuja']]);
+        $db->table('addresses')->insert([
+            ['id' => 1, 'user_id' => 1, 'address' => 'Linked shipping address', 'state_id' => 1, 'is_active' => 0],
+            ['id' => 2, 'user_id' => 1, 'address' => 'Current profile address', 'state_id' => 2, 'is_active' => 1],
+        ]);
+        $db->table('orders')->insert([
+            ['id' => 1, 'user_id' => 1, 'address_id' => 1, 'address' => 'Original checkout address', 'state' => 'Lagos'],
+            ['id' => 2, 'user_id' => 1, 'address_id' => 1, 'address' => null, 'state' => null],
+            ['id' => 3, 'user_id' => null, 'address_id' => null, 'address' => null, 'state' => null],
+            ['id' => 4, 'user_id' => 1, 'address_id' => null, 'address' => null, 'state' => null],
+        ]);
+        $db->table('order_emails')->insert(['order_id' => 3, 'address' => 'Order email address']);
+
+        $controller = new \App\Http\Controllers\Admin\Orders\OrdersController;
+        foreach ([
+            1 => ['Original checkout address', 'Lagos'],
+            2 => ['Linked shipping address', 'Ogun'],
+            3 => ['Order email address', null],
+            4 => [null, null],
+        ] as $id => [$address, $state]) {
+            $view = $controller->edit($id);
+            $this->assertSame('admin.orders.create', $view->getName());
+            $order = $view->getData()['order'];
+            $this->assertSame($address, $order->address);
+            $this->assertSame($state, $order->state);
+        }
+        $this->assertNull($db->table('orders')->where('id', 2)->value('address'));
+    }
+
     public function test_ticket_search_matches_full_and_partial_customer_names_and_keeps_status_filter()
     {
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
