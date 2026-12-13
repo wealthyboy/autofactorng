@@ -275,6 +275,22 @@ export default {
 }
 
 @media (max-width: 575.98px) {
+    .product-list {
+        flex-direction: column;
+    }
+
+    .product-list > .product-details {
+        flex: 1 0 auto;
+        max-width: none;
+        width: 100%;
+        padding-bottom: 0.75rem;
+    }
+
+    .product-list .price-box {
+        margin-top: auto;
+        padding-top: 0.75rem;
+    }
+
     .product-grid-card .product-grid-details {
         min-width: 0;
         padding: 0.75rem 0.65rem 1rem !important;
