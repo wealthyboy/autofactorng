@@ -194,6 +194,11 @@ class Product extends Model
         return $link;
     }
 
+    public function searchAliases()
+    {
+        return $this->hasMany(ProductSearchAlias::class);
+    }
+
     public function related_products()
     {
         return $this->hasMany(RelatedProduct::class);

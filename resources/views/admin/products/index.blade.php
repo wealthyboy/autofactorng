@@ -1,7 +1,33 @@
 @extends('admin.layouts.app')
 @section('content')
 
-@include('admin._partials.t', ['models' => $products, 'name' => 'Products'])
+@include('admin._partials.t', ['models' => $products, 'name' => 'Products', 'productSearchAliases' => true])
+
+<div class="modal fade" id="productSearchAliasesModal" tabindex="-1" aria-labelledby="productSearchAliasesTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content border-0 shadow-lg" id="product-search-aliases-form">
+            @csrf
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title" id="productSearchAliasesTitle">Search aliases</h5>
+                    <p class="text-sm text-muted mb-0" id="product-search-aliases-name"></p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label for="product-search-aliases" class="form-label">Tags</label>
+                <textarea class="form-control border rounded-3 px-3" id="product-search-aliases" name="aliases"
+                          rows="4" maxlength="2000" aria-describedby="product-search-aliases-help"></textarea>
+                <p class="form-text mb-0" id="product-search-aliases-help">Separate each alternate name with a comma. Example: brake disc, disc rotor.</p>
+                <p class="small mb-0 mt-2" id="product-search-aliases-status" role="status" aria-live="polite"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light mb-0" data-bs-dismiss="modal">Close</button>
+                <button type="submit" class="btn bg-gradient-dark mb-0" disabled>Save tags</button>
+            </div>
+        </form>
+    </div>
+</div>
 
 <div class="modal fade" id="stockAdjustmentModal" tabindex="-1" aria-labelledby="stockAdjustmentModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -47,6 +73,7 @@
 @endsection
 
 @section('page-scripts')
+<script defer src="{{ asset('backend/product-search-aliases.js') }}"></script>
 <script src="{{ asset('backend/products.js?id='.rand(5353535, 2)) }}"></script>
 @stop
 

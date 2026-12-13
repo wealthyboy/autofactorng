@@ -13,6 +13,8 @@ use ZipStream\ZipStream;
 use ZipStream\Option\Archive;
 use Illuminate\Support\Facades\File;
 use App\Observers\ProductObserver;
+use App\Services\SmartProductSearch;
+use Illuminate\Validation\ValidationException;
 
 
 
@@ -305,6 +307,43 @@ class ProductController extends Table
             'inventory_adjustment' => true,
             'export_name' => 'ProductsExport'
         ];
+    }
+
+    public function searchAliases(Product $product)
+    {
+        return response()->json([
+            'aliases' => $product->searchAliases()->orderBy('id')->pluck('phrase')->implode(', '),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function updateSearchAliases(Request $request, Product $product)
+    {
+        $data = $request->validate(['aliases' => ['present', 'nullable', 'string', 'max:2000']]);
+        $aliases = [];
+        foreach (explode(',', (string) $data['aliases']) as $phrase) {
+            $phrase = trim(preg_replace('/\s+/u', ' ', $phrase));
+            if ($phrase === '') {
+                continue;
+            }
+            if (mb_strlen($phrase) > 120) {
+                throw ValidationException::withMessages(['aliases' => 'Use no more than 120 characters per tag.']);
+            }
+            $aliases[mb_strtolower($phrase)] = $phrase;
+        }
+        if (count($aliases) > 30) {
+            throw ValidationException::withMessages(['aliases' => 'Add up to 30 tags per product.']);
+        }
+
+        DB::transaction(function () use ($product, $aliases) {
+            $lockedProduct = Product::query()->lockForUpdate()->findOrFail($product->getKey());
+            $lockedProduct->searchAliases()->delete();
+            $lockedProduct->searchAliases()->createMany(array_map(static function ($phrase) {
+                return ['phrase' => $phrase];
+            }, array_values($aliases)));
+        });
+        SmartProductSearch::forgetVocabulary();
+
+        return response()->json(['aliases' => implode(', ', $aliases)]);
     }
 
     public function adjustStock(Request $request, $id)

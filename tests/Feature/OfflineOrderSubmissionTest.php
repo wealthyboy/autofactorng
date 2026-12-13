@@ -257,13 +257,24 @@ class OfflineOrderSubmissionTest extends TestCase
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
         $db = \Illuminate\Support\Facades\DB::connection();
         $db->statement('CREATE TABLE settings (id INTEGER PRIMARY KEY)');
-        $db->statement('CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, sku TEXT, allow INTEGER)');
+        $db->statement('CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, sku TEXT, barcode TEXT, allow INTEGER)');
         $db->statement('CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT, slug TEXT)');
+        require_once database_path('migrations/2026_12_13_210000_create_product_search_aliases_table.php');
+        (new \CreateProductSearchAliasesTable)->up();
         $db->table('products')->insert([
             ['id' => 1, 'name' => 'Hydraulic Trolley Jack', 'sku' => 'JK-123', 'allow' => 1],
             ['id' => 2, 'name' => 'Toyota Brake Pads', 'sku' => 'BP-123', 'allow' => 1],
             ['id' => 3, 'name' => 'Hidden Jack', 'sku' => 'JK-124', 'allow' => 0],
             ['id' => 4, 'name' => 'Jack Oil', 'sku' => 'JO-123', 'allow' => 1],
+        ]);
+        $db->table('products')->insert([
+            ['id' => 5, 'name' => 'Front Brake Rotor', 'sku' => 'BR-7199', 'barcode' => null, 'allow' => 1],
+            ['id' => 6, 'name' => 'Brake Pad 71990', 'sku' => '17199', 'barcode' => null, 'allow' => 1],
+            ['id' => 7, 'name' => 'Exact SKU', 'sku' => '71-99', 'barcode' => null, 'allow' => 1],
+            ['id' => 8, 'name' => 'Exact Barcode', 'sku' => 'AF-8', 'barcode' => '7199', 'allow' => 1],
+            ['id' => 9, 'name' => 'Disc Rotor', 'sku' => '019', 'barcode' => null, 'allow' => 1],
+            ['id' => 10, 'name' => 'Genuine Disc Rotor Kit', 'sku' => 'AF-10', 'barcode' => null, 'allow' => 1],
+            ['id' => 11, 'name' => 'Tyre 195/65R15', 'sku' => 'AF-11', 'barcode' => null, 'allow' => 1],
         ]);
         $db->table('categories')->insert(['id' => 1, 'name' => 'Trolley Jacks', 'slug' => 'trolley-jacks']);
         Cache::flush();
@@ -278,5 +289,32 @@ class OfflineOrderSubmissionTest extends TestCase
         $this->assertCount(0, $search->products('zzzzzz')->get());
         $this->assertCount(0, $search->products('')->get());
         $this->assertSame(['12a4'], $search->alternatives('12a4', ['1234']));
+        $this->assertSame([7, 8], $search->products('7199')->orderBy('id')->pluck('id')->all());
+        $db->table('products')->whereIn('id', [7, 8])->update(['allow' => 0]);
+        $this->assertSame([5], $search->products('7199')->pluck('id')->all());
+        $this->assertSame([5], $search->products('BR 7199')->pluck('id')->all());
+        $this->assertSame([5], $search->products('brake 7199')->pluck('id')->all());
+        $this->assertSame([11], $search->products('195/65 R15')->pluck('id')->all());
+        $this->assertSame([9], $search->products('019')->pluck('id')->all());
+
+        $admin = (new \ReflectionClass(\App\Models\User::class))->newInstanceWithoutConstructor();
+        $admin->setRawAttributes(['id' => 123]);
+        $admin->setRelation('users_permission', new \App\Models\UserPermission);
+        $editAliases = route('admin.products.search-aliases.update', ['product' => 5]);
+        $viewAliases = route('admin.products.search-aliases', ['product' => 5]);
+        $this->actingAs($admin);
+        $this->getJson($viewAliases)->assertOk()->assertJsonPath('aliases', '');
+        $this->patchJson($editAliases, ['aliases' => ' Brake disc, disc rotor, , disc rotor, sombrake '])
+            ->assertOk()->assertJsonPath('aliases', 'Brake disc, disc rotor, sombrake');
+        $this->getJson($viewAliases)->assertOk()->assertJsonPath('aliases', 'Brake disc, disc rotor, sombrake');
+        $this->assertSame([5], $search->products('brake disc')->pluck('id')->all());
+        $this->assertSame([9, 5, 10], $search->products('disc rotor')->pluck('id')->all());
+        $this->assertSame([5], $search->products('sombrak')->pluck('id')->all());
+        $this->assertNotContains(5, $search->products('brake pad')->pluck('id')->all());
+        $this->patchJson($editAliases, ['aliases' => str_repeat('x', 121)])
+            ->assertUnprocessable()->assertJsonValidationErrors('aliases');
+        $this->patchJson($editAliases, ['aliases' => ''])->assertOk()->assertJsonPath('aliases', '');
+        $this->assertSame([], $search->products('brake disc')->pluck('id')->all());
+        $this->assertSame(0, $db->table('product_search_aliases')->count());
     }
 }

@@ -71,6 +71,10 @@ Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
     Route::resource('users',  'Admin\Users\UsersController', ['names' => 'admin.users']);
     Route::post('/products/update-price/{id}', 'Admin\Product\ProductController@updatePrice');
     Route::post('/products/{id}/adjust-stock', 'Admin\Product\ProductController@adjustStock')->name('admin.products.adjust-stock');
+    Route::get('/products/{product:id}/search-aliases', 'Admin\Product\ProductController@searchAliases')
+        ->where('product', '[0-9]+')->name('admin.products.search-aliases');
+    Route::patch('/products/{product:id}/search-aliases', 'Admin\Product\ProductController@updateSearchAliases')
+        ->where('product', '[0-9]+')->name('admin.products.search-aliases.update');
 
 
 

@@ -128,7 +128,7 @@ class ProductsController extends Controller
 
         if (null !== $request->cookie('engine_id') &&  $request->type !== 'clear') {
 
-            $q = $smartSearch->products($request->q)
+            $q = (clone $productMatches)
                 ->whereHas('make_model_year_engines', function (Builder  $builder) use ($request) {
                     $builder->where('make_model_year_engines.attribute_id', $request->cookie('model_id'));
                     $builder->where('make_model_year_engines.parent_id', $request->cookie('make_id'));
@@ -146,7 +146,7 @@ class ProductsController extends Controller
             }
         }
 
-        $query = $smartSearch->products($request->q);
+        $query = clone $productMatches;
         $matchingCategories = $smartSearch->categories($request->q);
 
         $type = $this->getType($request);

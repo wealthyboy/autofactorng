@@ -119,6 +119,9 @@
                                     </a>
                                 </th>
                                 @endforeach
+                                @if (!empty($productSearchAliases))
+                                <th scope="col" class="text-center"><h6 class="mb-0 text-xs">Tags</h6></th>
+                                @endif
                             </tr>
                         </thead>
 
@@ -222,6 +225,18 @@
                                     </a>
                                 </td>
 
+                                @endif
+
+                                @if (!empty($productSearchAliases))
+                                <td>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm mb-0 text-nowrap"
+                                            data-bs-toggle="modal" data-bs-target="#productSearchAliasesModal"
+                                            data-aliases-url="{{ route('admin.products.search-aliases', ['product' => $value['Id']]) }}"
+                                            data-save-url="{{ route('admin.products.search-aliases.update', ['product' => $value['Id']]) }}"
+                                            data-product-name="{{ $value['Name'] }}">
+                                        View tags
+                                    </button>
+                                </td>
                                 @endif
 
                                 @if (isset($models['unique']['edit']) && $models['unique']['edit'])

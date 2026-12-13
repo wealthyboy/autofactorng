@@ -1,13 +1,22 @@
 <?php
+
 namespace App\Services;
 
-use App\Models\Product;
 use App\Models\Category;
+use App\Models\Product;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class SmartProductSearch
 {
+    private const VOCABULARY_CACHE = 'smart-product-search-vocabulary-v2';
+
+    public static function forgetVocabulary(): void
+    {
+        Cache::forget(self::VOCABULARY_CACHE);
+    }
+
     public function tokens(string $text): array
     {
         return array_slice(preg_split('/[^a-z0-9]+/', strtolower(trim($text)), -1, PREG_SPLIT_NO_EMPTY), 0, 16);
@@ -15,15 +24,30 @@ class SmartProductSearch
 
     public function vocabulary(): array
     {
-        return Cache::remember('smart-product-search-vocabulary-v1', 900, function () {
+        return Cache::remember(self::VOCABULARY_CACHE, 900, function () {
             $words = [];
             $add = function ($text) use (&$words) {
                 foreach ($this->tokens((string) $text) as $word) {
-                    if (strlen($word) >= 3 && strlen($word) <= 32 && !preg_match('/\d/', $word)) $words[$word] = true;
+                    if (strlen($word) >= 3 && strlen($word) <= 32 && !preg_match('/\d/', $word)) {
+                        $words[$word] = true;
+                    }
                 }
             };
-            \Illuminate\Support\Facades\DB::table('categories')->select('id', 'name')->chunkById(500, function ($rows) use ($add) { foreach ($rows as $row) $add($row->name); });
-            \Illuminate\Support\Facades\DB::table('products')->where('allow', true)->select('id', 'name')->chunkById(500, function ($rows) use ($add) { foreach ($rows as $row) $add($row->name); });
+            $collectWords = static function (string $field) use ($add) {
+                return static function ($rows) use ($field, $add) {
+                    foreach ($rows as $row) {
+                        $add($row->{$field});
+                    }
+                };
+            };
+            DB::table('categories')->select('id', 'name')->chunkById(500, $collectWords('name'));
+            DB::table('products')->where('allow', true)->select('id', 'name')->chunkById(500, $collectWords('name'));
+            DB::table('product_search_aliases as aliases')
+                ->join('products', 'products.id', '=', 'aliases.product_id')
+                ->where('products.allow', true)
+                ->select(['aliases.id', 'aliases.phrase'])
+                ->chunkById(500, $collectWords('phrase'), 'aliases.id', 'id');
+
             return array_keys($words);
         });
     }
@@ -31,72 +55,140 @@ class SmartProductSearch
     public function alternatives(string $token, array $vocabulary): array
     {
         $synonyms = ['break' => ['brake'], 'headlight' => ['headlamp'], 'headlamp' => ['headlight']];
-        $variants = [$token];
-        foreach ($synonyms[$token] ?? [] as $word) $variants[] = $word;
-        // Do not fuzzy-match short words, years, tyre sizes, SKUs or OEM numbers.
-        if (strlen($token) < 4 || strlen($token) > 32 || preg_match('/\d/', $token)) return $variants;
-        if (in_array($token, $vocabulary, true)) return $variants;
+        $variants = array_merge([$token], $synonyms[$token] ?? []);
+        // Keep references such as years, tyre sizes and part numbers literal.
+        if (strlen($token) < 4 || strlen($token) > 32 || preg_match('/\d/', $token)) {
+            return $variants;
+        }
+        if (in_array($token, $vocabulary, true)) {
+            return $variants;
+        }
+
         $limit = strlen($token) >= 5 ? 2 : 1;
         $matches = [];
         foreach ($vocabulary as $word) {
-            if ($word[0] !== $token[0] || abs(strlen($word) - strlen($token)) > $limit) continue;
+            if ($word[0] !== $token[0] || abs(strlen($word) - strlen($token)) > $limit) {
+                continue;
+            }
             $distance = levenshtein($token, $word);
-            if ($distance <= $limit) $matches[$word] = $distance;
+            if ($distance <= $limit) {
+                $matches[$word] = $distance;
+            }
         }
         asort($matches);
+
         return array_values(array_unique(array_merge($variants, array_slice(array_keys($matches), 0, 3))));
     }
 
-    private function groups(string $text): array
+    private function groups(array $tokens): array
     {
-        $tokens = $this->tokens($text);
-        if (!$tokens) return [];
         $vocabulary = $this->vocabulary();
-        return array_map(function ($token) use ($vocabulary) { return $this->alternatives($token, $vocabulary); }, $tokens);
+
+        return array_map(function ($token) use ($vocabulary) {
+            return $this->alternatives($token, $vocabulary);
+        }, $tokens);
     }
 
     private function like(string $value): string
     {
-        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
+        return '%'.strtr($value, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
     }
 
     public function products(string $text): Builder
     {
-        $groups = $this->groups($text);
+        $text = trim($text);
+        $tokens = $this->tokens($text);
         $query = Product::query()->where('allow', true);
-        if (!$groups) return $query->whereRaw('1 = 0');
-        $query->where(function ($match) use ($groups, $text) {
-            // Exact part references remain valid even when punctuation differs.
-            $compact = preg_replace('/[^a-z0-9]/', '', strtolower($text));
-            if (preg_match('/\d/', $compact)) {
-                $match->whereRaw("LOWER(REPLACE(REPLACE(REPLACE(sku, '-', ''), '/', ''), ' ', '')) = ?", [$compact]);
-                if (preg_match('/^\d{3}[\/ -]?\d{2}[rR -]?\d{2}$/', trim($text))) {
-                    $tyre = str_replace('r', '', $compact);
-                    $match->orWhereRaw("REPLACE(LOWER(REPLACE(REPLACE(REPLACE(name, '-', ''), '/', ''), ' ', '')), 'r', '') LIKE ?", ['%'.$tyre.'%']);
+        if (!$tokens) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $compact = preg_replace('/[\s\-\/._]+/', '', strtolower($text));
+        if (preg_match('/\d/', $compact) && preg_match('/^[a-z0-9]+$/D', $compact)) {
+            $sku = $this->compactColumn('sku');
+            $barcode = $this->compactColumn('barcode');
+            $exact = (clone $query)->where(function (Builder $match) use ($sku, $barcode, $compact) {
+                $match->whereRaw("$sku = ?", [$compact])->orWhereRaw("$barcode = ?", [$compact]);
+            });
+            if ($exact->exists()) {
+                return $exact;
+            }
+        }
+
+        if (ctype_digit($text)) {
+            return $query->where(function (Builder $match) use ($text) {
+                foreach (['sku', 'barcode', 'name'] as $column) {
+                    $this->orWhereNumber($match, $column, $text);
                 }
-                $match->orWhere(function ($all) use ($groups) { $this->matchGroups($all, $groups, ['name', 'sku']); });
-            } else {
-                $this->matchGroups($match, $groups, ['name', 'sku']);
+            });
+        }
+
+        $groups = $this->groups($tokens);
+        $query->where(function (Builder $match) use ($groups, $text, $compact) {
+            $match->where(function (Builder $title) use ($groups) {
+                $this->matchGroups($title, $groups, ['name', 'sku']);
+            })->orWhereHas('searchAliases', function (Builder $aliases) use ($groups) {
+                $this->matchGroups($aliases, $groups, ['phrase']);
+            });
+            if (preg_match('/^\d{3}[\/ -]?\d{2}[rR -]?\d{2}$/D', $text)) {
+                $tyre = str_replace('r', '', $compact);
+                $name = $this->compactColumn('name');
+                $match->orWhereRaw("REPLACE($name, 'r', '') LIKE ?", ['%'.$tyre.'%']);
             }
         });
-        return $query->orderByRaw('CASE WHEN LOWER(sku) = ? THEN 0 WHEN LOWER(name) = ? THEN 1 WHEN LOWER(name) LIKE ? THEN 2 ELSE 3 END', [strtolower(trim($text)), strtolower(trim($text)), '%'.$this->like(strtolower(trim($text))).'%']);
+
+        $phrase = mb_strtolower(preg_replace('/\s+/u', ' ', $text));
+        return $query->orderByRaw(
+            "CASE WHEN LOWER(name) = ? THEN 0
+                WHEN EXISTS (SELECT 1 FROM product_search_aliases WHERE product_id = products.id AND LOWER(phrase) = ?) THEN 1
+                WHEN LOWER(name) LIKE ? ESCAPE '!' THEN 2 ELSE 3 END",
+            [$phrase, $phrase, $this->like($phrase)]
+        );
+    }
+
+    private function compactColumn(string $column): string
+    {
+        return "LOWER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE($column, '-', ''), '/', ''), ' ', ''), '.', ''), '_', ''))";
+    }
+
+    private function orWhereNumber(Builder $query, string $column, string $number): void
+    {
+        // A complete digit run can appear inside a reference like ABC-7199.
+        if ($query->getModel()->getConnection()->getDriverName() === 'sqlite') {
+            $query->orWhereRaw("(' ' || $column || ' ') GLOB ?", ['*[^0-9]'.$number.'[^0-9]*']);
+            return;
+        }
+
+        $query->orWhereRaw("$column REGEXP ?", ['(^|[^0-9])'.$number.'([^0-9]|$)']);
     }
 
     private function matchGroups(Builder $query, array $groups, array $columns): void
     {
         foreach ($groups as $variants) {
-            $query->where(function ($part) use ($variants, $columns) {
-                foreach ($variants as $variant) foreach ($columns as $column) $part->orWhere($column, 'like', '%'.$this->like($variant).'%');
+            $query->where(function (Builder $part) use ($variants, $columns) {
+                foreach ($variants as $variant) {
+                    foreach ($columns as $column) {
+                        if (ctype_digit($variant)) {
+                            $this->orWhereNumber($part, $column, $variant);
+                        } else {
+                            $part->orWhereRaw("$column LIKE ? ESCAPE '!'", [$this->like($variant)]);
+                        }
+                    }
+                }
             });
         }
     }
 
     public function categories(string $text)
     {
-        $groups = $this->groups($text);
+        $tokens = $this->tokens($text);
+        if (!$tokens || ctype_digit(trim($text))) {
+            return collect();
+        }
+
         $query = Category::query();
-        if (!$groups) return $query->whereRaw('1 = 0')->get();
-        $this->matchGroups($query, $groups, ['name']);
+        $this->matchGroups($query, $this->groups($tokens), ['name']);
+
         return $query->orderBy('name')->limit(6)->get();
     }
 }
