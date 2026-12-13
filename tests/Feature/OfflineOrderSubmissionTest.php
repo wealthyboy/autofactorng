@@ -252,6 +252,58 @@ class OfflineOrderSubmissionTest extends TestCase
         $this->assertSame(2, $product->fresh()->defaultImage()->id);
     }
 
+    public function test_brake_alias_backfill_previews_and_preserves_product_tags()
+    {
+        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->statement('CREATE TABLE settings (id INTEGER PRIMARY KEY)');
+        $db->statement('CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, product_name TEXT, sku TEXT, allow INTEGER, deleted_at TEXT)');
+        $db->statement('CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT)');
+        require_once database_path('migrations/2026_12_13_210000_create_product_search_aliases_table.php');
+        (new \CreateProductSearchAliasesTable)->up();
+
+        $names = [
+            1 => 'Front Brake Pad Set',
+            2 => 'Rear Brake Rotor/Disc Assy',
+            3 => 'Brake Pad Wear Sensor',
+            4 => 'Wheel Hub and Bearing',
+            5 => 'Brake Rotor and Brake Pad Bundle',
+            6 => 'Archived Brake Caliper',
+            7 => 'Hidden Brake Pads',
+            8 => 'Brake Disc Pad Set',
+        ];
+        foreach ($names as $id => $name) {
+            $db->table('products')->insert([
+                'id' => $id, 'name' => $name,
+                'allow' => $id !== 7, 'deleted_at' => $id === 6 ? '2026-12-12' : null,
+            ]);
+        }
+        $db->table('product_search_aliases')->insert([
+            ['product_id' => 1, 'phrase' => 'Brake Pads'],
+            ['product_id' => 1, 'phrase' => 'custom shop name'],
+        ]);
+
+        $this->assertSame(0, \Illuminate\Support\Facades\Artisan::call('products:backfill-brake-aliases'));
+        $this->assertStringContainsString('Would add', \Illuminate\Support\Facades\Artisan::output());
+        $this->assertSame(2, $db->table('product_search_aliases')->count());
+
+        $this->assertSame(0, \Illuminate\Support\Facades\Artisan::call('products:backfill-brake-aliases', ['--apply' => true]));
+        $rows = $db->table('product_search_aliases')->orderBy('id')->get()->groupBy('product_id');
+        $this->assertSame([1, 2, 8], $rows->keys()->all());
+        $this->assertSame(['Brake Pads', 'custom shop name', 'brake pad set', 'front brake pads', 'front brake pad set'], $rows[1]->pluck('phrase')->all());
+        $this->assertContains('rear brake disk', $rows[2]->pluck('phrase')->all());
+        $this->assertNotContains('brake rotor', $rows[8]->pluck('phrase')->all());
+
+        $search = new \App\Services\SmartProductSearch;
+        $this->assertSame([2], $search->products('rear brake disk')->pluck('id')->all());
+        $this->assertSame([1], $search->products('front brake pad')->pluck('id')->all());
+
+        $count = $db->table('product_search_aliases')->count();
+        $this->assertSame(0, \Illuminate\Support\Facades\Artisan::call('products:backfill-brake-aliases', ['--apply' => true]));
+        $this->assertStringContainsString('Added 0 aliases', \Illuminate\Support\Facades\Artisan::output());
+        $this->assertSame($count, $db->table('product_search_aliases')->count());
+    }
+
     public function test_smart_search_handles_typos_categories_and_exact_part_numbers()
     {
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
