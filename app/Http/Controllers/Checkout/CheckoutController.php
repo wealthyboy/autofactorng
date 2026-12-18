@@ -149,12 +149,12 @@ class CheckoutController extends Controller
 
             if (
                 $payment_method === 'payment_on_delivery'
-                && (float) ($input['total'] ?? Cart::sum_items_in_cart()) >= 100000
+                && (float) ($input['total'] ?? Cart::sum_items_in_cart()) >= 50000
                 && ! PaymentOnDeliveryExemption::isExempt(optional($user)->email)
             ) {
                 DB::rollBack();
                 return response()->json([
-                    'error' => 'Payment on delivery is only available for orders below ₦100,000.',
+                    'error' => 'Payment on delivery is only available for orders below ₦50,000.',
                 ], 422);
             }
 

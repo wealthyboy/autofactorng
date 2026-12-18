@@ -5,7 +5,7 @@
     <div>
         <h4 class="mb-1">Pay on Delivery exemptions</h4>
         <p class="text-sm text-secondary mb-0">
-            Customers listed here can use Pay on Delivery when their order reaches the normal ₦100,000 limit. Lagos-only delivery rules still apply.
+            Customers listed here can use Pay on Delivery when their order reaches the normal ₦50,000 limit. Lagos-only delivery rules still apply.
         </p>
     </div>
 </div>

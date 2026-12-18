@@ -370,7 +370,7 @@ export default {
             return !!this.cart_meta?.payment_on_delivery_exempt;
         },
         paymentOnDeliveryUnavailable() {
-            return this.total >= 100000 && !this.paymentOnDeliveryExempt;
+            return this.total >= 50000 && !this.paymentOnDeliveryExempt;
         },
     },
 
@@ -645,7 +645,7 @@ export default {
         checkoutWithLagos: function (e) {
             if (this.paymentOnDeliveryUnavailable) {
                 alert(
-                    "Payment on delivery is only available for orders below ₦100,000.",
+                    "Payment on delivery is only available for orders below ₦50,000.",
                 );
                 return false;
             }
