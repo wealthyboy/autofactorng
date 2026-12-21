@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\DB;
 
 class SmartProductSearch
 {
+    private const TYRE_SIZE = '/^(\d{3})[ \/-]*(\d{2})[ \/-]*r?[ \/-]*(\d{2})$/iD';
+
+    private const NUMERIC_REFERENCE = '/^\d+(?:\s*[-\/._]\s*\d+)*$/D';
+
     private const VOCABULARY_CACHE = 'smart-product-search-vocabulary-v2';
 
     public static function forgetVocabulary(): void
@@ -103,6 +107,21 @@ class SmartProductSearch
             return $query->whereRaw('1 = 0');
         }
 
+        if (!ctype_digit($text) && preg_match(self::TYRE_SIZE, $text, $size)) {
+            // Match the size as a whole, including names with an extra slash before R.
+            $separator = '[[:space:]/-]*';
+            $pattern = '(^|[^0-9])'.$size[1].$separator.$size[2].$separator.'[Rr]?'.$separator.$size[3].'([^0-9]|$)';
+
+            return $query->where(function (Builder $match) use ($pattern) {
+                foreach (['name', 'sku', 'barcode'] as $column) {
+                    $this->orWherePattern($match, $column, $pattern);
+                }
+                $match->orWhereHas('searchAliases', function (Builder $aliases) use ($pattern) {
+                    $this->orWherePattern($aliases, 'phrase', $pattern);
+                });
+            });
+        }
+
         $compact = preg_replace('/[\s\-\/._]+/', '', strtolower($text));
         if (preg_match('/\d/', $compact) && preg_match('/^[a-z0-9]+$/D', $compact)) {
             $sku = $this->compactColumn('sku');
@@ -115,26 +134,21 @@ class SmartProductSearch
             }
         }
 
-        if (ctype_digit($text)) {
-            return $query->where(function (Builder $match) use ($text) {
+        if (preg_match(self::NUMERIC_REFERENCE, $text)) {
+            return $query->where(function (Builder $match) use ($compact) {
                 foreach (['sku', 'barcode', 'name'] as $column) {
-                    $this->orWhereNumber($match, $column, $text, true);
+                    $this->orWhereNumber($match, $column, $compact, true, strlen($compact) >= 5);
                 }
             });
         }
 
         $groups = $this->groups($tokens);
-        $query->where(function (Builder $match) use ($groups, $text, $compact) {
+        $query->where(function (Builder $match) use ($groups) {
             $match->where(function (Builder $title) use ($groups) {
                 $this->matchGroups($title, $groups, ['name', 'sku'], true);
             })->orWhereHas('searchAliases', function (Builder $aliases) use ($groups) {
                 $this->matchGroups($aliases, $groups, ['phrase']);
             });
-            if (preg_match('/^\d{3}[\/ -]?\d{2}[rR -]?\d{2}$/D', $text)) {
-                $tyre = str_replace('r', '', $compact);
-                $name = $this->compactColumn('name');
-                $match->orWhereRaw("REPLACE($name, 'r', '') LIKE ?", ['%'.$tyre.'%']);
-            }
         });
 
         $phrase = mb_strtolower(preg_replace('/\s+/u', ' ', $text));
@@ -151,16 +165,22 @@ class SmartProductSearch
         return "LOWER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE($column, '-', ''), '/', ''), ' ', ''), '.', ''), '_', ''))";
     }
 
-    private function orWhereNumber(Builder $query, string $column, string $number, bool $allowReferenceSuffix): void
+    private function orWhereNumber(Builder $query, string $column, string $number, bool $allowReferenceSuffix, bool $allowSeparators = false): void
     {
         // Match a complete digit run, such as 7199 in ABC-7199.
-        $pattern = '(^|[^0-9])'.$number.'([^0-9]|$)';
+        $digits = $allowSeparators ? implode('[-/._[:space:]]*', str_split($number)) : $number;
+        $pattern = '(^|[^0-9])'.$digits.'([^0-9]|$)';
         if ($allowReferenceSuffix && strlen($number) >= 4) {
             // Also match the end of a longer letter-and-number reference, such as F026407199.
             $pattern .= '|(^|[^A-Za-z0-9])[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*[0-9]'
-                .$number.'([^A-Za-z0-9]|$)';
+                .$digits.'([^A-Za-z0-9]|$)';
         }
 
+        $this->orWherePattern($query, $column, $pattern);
+    }
+
+    private function orWherePattern(Builder $query, string $column, string $pattern): void
+    {
         $connection = $query->getModel()->getConnection();
         if ($connection->getDriverName() === 'sqlite') {
             $connection->getReadPdo()->sqliteCreateFunction('matches_part_number', static function ($value, $regex): int {
@@ -192,8 +212,9 @@ class SmartProductSearch
 
     public function categories(string $text)
     {
+        $text = trim($text);
         $tokens = $this->tokens($text);
-        if (!$tokens || ctype_digit(trim($text))) {
+        if (!$tokens || preg_match(self::NUMERIC_REFERENCE, $text) || preg_match(self::TYRE_SIZE, $text)) {
             return collect();
         }
 

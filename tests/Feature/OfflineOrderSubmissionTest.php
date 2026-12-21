@@ -306,11 +306,17 @@ class OfflineOrderSubmissionTest extends TestCase
 
     public function test_smart_search_handles_typos_categories_and_exact_part_numbers()
     {
-        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
+        config([
+            'app.key' => str_repeat('a', 32),
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => ':memory:',
+        ]);
         $db = \Illuminate\Support\Facades\DB::connection();
         $db->statement('CREATE TABLE settings (id INTEGER PRIMARY KEY)');
         $db->statement('CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, sku TEXT, barcode TEXT, allow INTEGER)');
         $db->statement('CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT, slug TEXT)');
+        $db->statement('CREATE TABLE category_product (category_id INTEGER, product_id INTEGER, curated_position INTEGER)');
+        $db->statement('CREATE TABLE images (id INTEGER PRIMARY KEY, imageable_id INTEGER, imageable_type TEXT, sort_order INTEGER)');
         require_once database_path('migrations/2026_12_13_210000_create_product_search_aliases_table.php');
         (new \CreateProductSearchAliasesTable)->up();
         $db->table('products')->insert([
@@ -331,6 +337,14 @@ class OfflineOrderSubmissionTest extends TestCase
             ['id' => 13, 'name' => 'Other Filter F026471990', 'sku' => '149719987', 'barcode' => null, 'allow' => 1],
             ['id' => 14, 'name' => 'Short Reference', 'sku' => 'F02649199Z', 'barcode' => null, 'allow' => 1],
             ['id' => 15, 'name' => 'Alternative Filter', 'sku' => 'F110007199', 'barcode' => null, 'allow' => 1],
+            ['id' => 16, 'name' => 'Toyota Air Flow Sensor 22204-28010', 'sku' => null, 'barcode' => null, 'allow' => 1],
+            ['id' => 17, 'name' => 'Toyota MAF Sensor 2220428010', 'sku' => 'AF-17', 'barcode' => null, 'allow' => 1],
+            ['id' => 18, 'name' => 'Other Sensor 22204-280100', 'sku' => null, 'barcode' => null, 'allow' => 1],
+            ['id' => 19, 'name' => 'Michelin 215/55R17', 'sku' => null, 'barcode' => null, 'allow' => 1],
+            ['id' => 20, 'name' => 'Bridgestone 215/55/R17', 'sku' => null, 'barcode' => null, 'allow' => 1],
+            ['id' => 21, 'name' => 'Bridgestone 215/55/R18', 'sku' => null, 'barcode' => null, 'allow' => 1],
+            ['id' => 22, 'name' => '22204 replacement for 28010', 'sku' => null, 'barcode' => null, 'allow' => 1],
+            ['id' => 23, 'name' => 'Hidden tyre 215/55R17', 'sku' => null, 'barcode' => null, 'allow' => 0],
         ]);
         $db->table('categories')->insert(['id' => 1, 'name' => 'Trolley Jacks', 'slug' => 'trolley-jacks']);
         Cache::flush();
@@ -355,6 +369,18 @@ class OfflineOrderSubmissionTest extends TestCase
         $this->assertSame([5], $search->products('BR 7199')->pluck('id')->all());
         $this->assertSame([5], $search->products('brake 7199')->pluck('id')->all());
         $this->assertSame([11], $search->products('195/65 R15')->pluck('id')->all());
+        $this->withoutMiddleware(\App\Http\Middleware\TrackUserActivity::class);
+        foreach ([
+            [[16, 17], ['22204-28010', '2220428010']],
+            [[19, 20], ['215/55/R17', '215/55R17', '215/55 r17']],
+        ] as [$ids, $terms]) {
+            foreach ($terms as $term) {
+                $this->assertSame($ids, $search->products($term)->orderBy('id')->pluck('id')->all());
+                $response = $this->getJson('/auto-complete?'.http_build_query(['q' => $term]))->assertOk();
+                $this->assertSame($ids, collect($response->json('products'))->pluck('id')->sort()->values()->all());
+                $this->assertSame([], $response->json('categories'));
+            }
+        }
         $this->assertSame([9], $search->products('019')->pluck('id')->all());
 
         $admin = (new \ReflectionClass(\App\Models\User::class))->newInstanceWithoutConstructor();
