@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductSearchAlias;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -112,13 +113,15 @@ class SmartProductSearch
             $separator = '[[:space:]/-]*';
             $pattern = '(^|[^0-9])'.$size[1].$separator.$size[2].$separator.'[Rr]?'.$separator.$size[3].'([^0-9]|$)';
 
-            return $query->where(function (Builder $match) use ($pattern) {
+            $candidate = '%'.implode('%', array_slice($size, 1)).'%';
+            $aliasMatches = ProductSearchAlias::query()->select('product_id');
+            $this->orWherePattern($aliasMatches, 'phrase', $pattern, $candidate);
+
+            return $query->where(function (Builder $match) use ($pattern, $candidate, $aliasMatches) {
                 foreach (['name', 'sku', 'barcode'] as $column) {
-                    $this->orWherePattern($match, $column, $pattern);
+                    $this->orWherePattern($match, $column, $pattern, $candidate);
                 }
-                $match->orWhereHas('searchAliases', function (Builder $aliases) use ($pattern) {
-                    $this->orWherePattern($aliases, 'phrase', $pattern);
-                });
+                $match->orWhereIn('products.id', $aliasMatches);
             });
         }
 
@@ -176,21 +179,23 @@ class SmartProductSearch
                 .$digits.'([^A-Za-z0-9]|$)';
         }
 
-        $this->orWherePattern($query, $column, $pattern);
+        $candidate = $allowSeparators ? implode('%', str_split($number)) : $number;
+        $this->orWherePattern($query, $column, $pattern, '%'.$candidate.'%');
     }
 
-    private function orWherePattern(Builder $query, string $column, string $pattern): void
+    private function orWherePattern(Builder $query, string $column, string $pattern, string $candidate): void
     {
         $connection = $query->getModel()->getConnection();
+        $check = "$column REGEXP ?";
         if ($connection->getDriverName() === 'sqlite') {
             $connection->getReadPdo()->sqliteCreateFunction('matches_part_number', static function ($value, $regex): int {
                 return $value !== null && preg_match('~'.$regex.'~', (string) $value) === 1 ? 1 : 0;
             }, 2);
-            $query->orWhereRaw("matches_part_number($column, ?) = 1", [$pattern]);
-            return;
+            $check = "matches_part_number($column, ?)";
         }
 
-        $query->orWhereRaw("$column REGEXP ?", [$pattern]);
+        // Only run the regular expression on rows containing all required digits.
+        $query->orWhereRaw("CASE WHEN $column LIKE ? THEN $check ELSE 0 END = 1", [$candidate, $pattern]);
     }
 
     private function matchGroups(Builder $query, array $groups, array $columns, bool $allowReferenceSuffix = false): void

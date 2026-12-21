@@ -313,10 +313,13 @@ class OfflineOrderSubmissionTest extends TestCase
         ]);
         $db = \Illuminate\Support\Facades\DB::connection();
         $db->statement('CREATE TABLE settings (id INTEGER PRIMARY KEY)');
-        $db->statement('CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, sku TEXT, barcode TEXT, allow INTEGER)');
+        $db->statement('CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, sku TEXT, barcode TEXT, allow INTEGER, is_available INTEGER DEFAULT 0, created_at TEXT)');
         $db->statement('CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT, slug TEXT)');
         $db->statement('CREATE TABLE category_product (category_id INTEGER, product_id INTEGER, curated_position INTEGER)');
         $db->statement('CREATE TABLE images (id INTEGER PRIMARY KEY, imageable_id INTEGER, imageable_type TEXT, sort_order INTEGER)');
+        $db->statement('CREATE TABLE attributes (id INTEGER PRIMARY KEY, name TEXT)');
+        $db->statement('CREATE TABLE engines (id INTEGER PRIMARY KEY, name TEXT)');
+        $db->statement('CREATE TABLE make_model_year_engines (id INTEGER PRIMARY KEY, product_id INTEGER, parent_id INTEGER, attribute_id INTEGER, engine_id INTEGER, year_from INTEGER, year_to INTEGER)');
         require_once database_path('migrations/2026_12_13_210000_create_product_search_aliases_table.php');
         (new \CreateProductSearchAliasesTable)->up();
         $db->table('products')->insert([
@@ -345,8 +348,11 @@ class OfflineOrderSubmissionTest extends TestCase
             ['id' => 21, 'name' => 'Bridgestone 215/55/R18', 'sku' => null, 'barcode' => null, 'allow' => 1],
             ['id' => 22, 'name' => '22204 replacement for 28010', 'sku' => null, 'barcode' => null, 'allow' => 1],
             ['id' => 23, 'name' => 'Hidden tyre 215/55R17', 'sku' => null, 'barcode' => null, 'allow' => 0],
+            ['id' => 24, 'name' => 'Trailer tyre', 'sku' => null, 'barcode' => null, 'allow' => 1],
+            ['id' => 25, 'name' => 'Different size 215/55/R170', 'sku' => null, 'barcode' => null, 'allow' => 1],
         ]);
         $db->table('categories')->insert(['id' => 1, 'name' => 'Trolley Jacks', 'slug' => 'trolley-jacks']);
+        $db->table('product_search_aliases')->insert(['product_id' => 24, 'phrase' => '215/55/R17']);
         Cache::flush();
         $search = new \App\Services\SmartProductSearch;
         foreach (['jacvk', 'javk', 'jack'] as $term) {
@@ -372,7 +378,7 @@ class OfflineOrderSubmissionTest extends TestCase
         $this->withoutMiddleware(\App\Http\Middleware\TrackUserActivity::class);
         foreach ([
             [[16, 17], ['22204-28010', '2220428010']],
-            [[19, 20], ['215/55/R17', '215/55R17', '215/55 r17']],
+            [[19, 20, 24], ['215/55/R17', '215/55R17', '215/55 r17', '215-55-R17']],
         ] as [$ids, $terms]) {
             foreach ($terms as $term) {
                 $this->assertSame($ids, $search->products($term)->orderBy('id')->pluck('id')->all());
@@ -381,6 +387,23 @@ class OfflineOrderSubmissionTest extends TestCase
                 $this->assertSame([], $response->json('categories'));
             }
         }
+        $db->table('products')->where('id', 19)->update(['is_available' => 1]);
+        $request = Request::create('/search', 'GET', ['q' => '215/55/R17']);
+        $request->headers->set('X-Requested-With', 'XMLHttpRequest');
+        $controller = new \App\Http\Controllers\Products\ProductsController;
+        $results = $controller->search($request, \App\Models\Product::query());
+        $this->assertSame([19, 20, 24], $results->collection->pluck('id')->sort()->values()->all());
+        $this->assertSame(1, (int) $db->table('products')->where('id', 19)->value('is_available'));
+
+        $db->table('make_model_year_engines')->insert([
+            'product_id' => 20, 'parent_id' => 1, 'attribute_id' => 2, 'engine_id' => 3,
+            'year_from' => 2018, 'year_to' => 2022,
+        ]);
+        $request->cookies->add(['make_id' => 1, 'model_id' => 2, 'engine_id' => 3, 'year' => 2020]);
+        $results = $controller->search($request, \App\Models\Product::query());
+        $this->assertSame(20, $results->collection->first()->id);
+        $this->assertSame(0, (int) $db->table('products')->where('id', 20)->value('is_available'));
+
         $this->assertSame([9], $search->products('019')->pluck('id')->all());
 
         $admin = (new \ReflectionClass(\App\Models\User::class))->newInstanceWithoutConstructor();
@@ -401,6 +424,6 @@ class OfflineOrderSubmissionTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('aliases');
         $this->patchJson($editAliases, ['aliases' => ''])->assertOk()->assertJsonPath('aliases', '');
         $this->assertSame([], $search->products('brake disc')->pluck('id')->all());
-        $this->assertSame(0, $db->table('product_search_aliases')->count());
+        $this->assertSame(0, $db->table('product_search_aliases')->where('product_id', 5)->count());
     }
 }

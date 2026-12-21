@@ -118,59 +118,26 @@ class ProductsController extends Controller
 
         $smartSearch = app(\App\Services\SmartProductSearch::class);
         $request->validate(['q' => ['required', 'string', 'max:200']]);
-        $productMatches = $smartSearch->products($request->q);
-        $products = Product::where('is_available', true)->get();
+        $query = $smartSearch->products($request->q);
 
-        foreach ($products as $product) {
-            $product->is_available = 0;
-            $product->save();
+        if ($request->cookie('engine_id') !== null && $request->type !== 'clear') {
+            // Fitment is specific to the visitor's selected vehicle.
+            $query->withExists(['make_model_year_engines as matches_selected_vehicle' => function (Builder $fitment) use ($request) {
+                $fitment->where('make_model_year_engines.attribute_id', $request->cookie('model_id'))
+                    ->where('make_model_year_engines.parent_id', $request->cookie('make_id'))
+                    ->where('make_model_year_engines.engine_id', $request->cookie('engine_id'))
+                    ->where('year_from', '<=', $request->cookie('year'))
+                    ->where('year_to', '>=', $request->cookie('year'));
+            }])->orderByDesc('matches_selected_vehicle');
         }
 
-        if (null !== $request->cookie('engine_id') &&  $request->type !== 'clear') {
-
-            $q = (clone $productMatches)
-                ->whereHas('make_model_year_engines', function (Builder  $builder) use ($request) {
-                    $builder->where('make_model_year_engines.attribute_id', $request->cookie('model_id'));
-                    $builder->where('make_model_year_engines.parent_id', $request->cookie('make_id'));
-                    $builder->where('make_model_year_engines.engine_id', $request->cookie('engine_id'));
-                    $builder->where('year_from', '<=', $request->cookie('year'));
-                    $builder->where('year_to', '>=', $request->cookie('year'));
-                    $builder->groupBy('make_model_year_engines.product_id');
-                })->get();
-
-            if (null !== $q) {
-                foreach ($q as $key => $v) {
-                    $v->is_available = 1;
-                    $v->save();
-                }
-            }
-        }
-
-        $query = clone $productMatches;
         $matchingCategories = $smartSearch->categories($request->q);
-
-        $type = $this->getType($request);
-
-        $per_page = $request->per_page ??  100;
-
-        $category = optional(optional($productMatches->first())->categories)->first();
-        // (new Product())->buildSearchString($category);
-        // if (null !== $category ) {
-
-        if (null !== $request->cookie('engine_id') &&  $request->type !== 'clear') {
-            // $query->whereHas('make_model_year_engines', function (Builder  $builder) use ($request) {
-            //     $builder->where('make_model_year_engines.attribute_id', $request->cookie('model_id'));
-            //     $builder->where('make_model_year_engines.parent_id', $request->cookie('make_id'));
-            //     $builder->where('make_model_year_engines.engine_id', $request->cookie('engine_id'));
-            //     $builder->where('year_from', '<=', $request->cookie('year'));
-            //     $builder->where('year_to', '>=', $request->cookie('year'));
-            //     $builder->groupBy('make_model_year_engines.product_id');
-            // });
-        }
-
-        //}
-
-        $products = $query->filter($request)->orderBy('is_available', 'desc')->latest()->paginate($per_page);
+        $per_page = $request->per_page ?? 100;
+        $products = $query->with(['images', 'categories.parent'])->filter($request)->latest()->paginate($per_page);
+        $products->getCollection()->each(function (Product $product) {
+            $product->is_available = (int) $product->matches_selected_vehicle;
+            unset($product->matches_selected_vehicle);
+        });
 
         // Record one search outcome for the initial page request. The Vue
         // product grid immediately makes a second AJAX request for the same
@@ -199,7 +166,6 @@ class ProductsController extends Controller
             }
         }
 
-        $products->load('images');
         $products->appends(request()->all());
         $category = null;
         $cat = null;
@@ -560,7 +526,7 @@ class ProductsController extends Controller
         $categories = $search->categories($term)->map(function ($category) {
             return ['id' => $category->id, 'name' => $category->name, 'link' => url('/products/'.$category->slug)];
         });
-        $products = $search->products($term)->with('images')->limit(10)->get()->map(function ($product) {
+        $products = $search->products($term)->with(['images', 'categories'])->limit(10)->get()->map(function ($product) {
             return ['id' => $product->id, 'name' => $product->name, 'link' => $product->link, 'image' => $product->image_m];
         });
         return response()->json(compact('categories', 'products'));
