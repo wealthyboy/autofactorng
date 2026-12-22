@@ -138,9 +138,15 @@ class SmartProductSearch
         }
 
         if (preg_match(self::NUMERIC_REFERENCE, $text)) {
-            return $query->where(function (Builder $match) use ($compact) {
+            return $query->where(function (Builder $match) use ($text, $compact) {
                 foreach (['sku', 'barcode', 'name'] as $column) {
                     $this->orWhereNumber($match, $column, $compact, true, strlen($compact) >= 5);
+                }
+
+                if (strlen($text) === 4 && ctype_digit($text)) {
+                    // Allow the last four digits of a ten-digit part number printed in the title.
+                    // Keep shorter numeric runs and partial SKU/barcode matches on the existing rules.
+                    $this->orWherePattern($match, 'name', '(^|[^A-Za-z0-9])[0-9]{6}'.$text.'([^A-Za-z0-9]|$)', '%'.$text.'%');
                 }
             });
         }

@@ -350,6 +350,11 @@ class OfflineOrderSubmissionTest extends TestCase
             ['id' => 23, 'name' => 'Hidden tyre 215/55R17', 'sku' => null, 'barcode' => null, 'allow' => 0],
             ['id' => 24, 'name' => 'Trailer tyre', 'sku' => null, 'barcode' => null, 'allow' => 1],
             ['id' => 25, 'name' => 'Different size 215/55/R170', 'sku' => null, 'barcode' => null, 'allow' => 1],
+            ['id' => 26, 'name' => 'Bosch Cabin Air Filter 1987432170', 'sku' => null, 'barcode' => null, 'allow' => 1],
+            ['id' => 27, 'name' => 'Honda Serpentine Drive Belt 7PK2170 (56992-RNA-A01)', 'sku' => null, 'barcode' => null, 'allow' => 1],
+            ['id' => 28, 'name' => 'Other Filter 1982170431', 'sku' => '12170', 'barcode' => '1987432170', 'allow' => 1],
+            ['id' => 29, 'name' => 'Short Numeric Reference 12170', 'sku' => null, 'barcode' => null, 'allow' => 1],
+            ['id' => 30, 'name' => 'Hidden Cabin Air Filter 1987442170', 'sku' => null, 'barcode' => null, 'allow' => 0],
         ]);
         $db->table('categories')->insert(['id' => 1, 'name' => 'Trolley Jacks', 'slug' => 'trolley-jacks']);
         $db->table('product_search_aliases')->insert(['product_id' => 24, 'phrase' => '215/55/R17']);
@@ -376,6 +381,11 @@ class OfflineOrderSubmissionTest extends TestCase
         $this->assertSame([5], $search->products('brake 7199')->pluck('id')->all());
         $this->assertSame([11], $search->products('195/65 R15')->pluck('id')->all());
         $this->withoutMiddleware(\App\Http\Middleware\TrackUserActivity::class);
+        $this->assertSame([26, 27], $search->products('2170')->orderBy('id')->pluck('id')->all());
+        $response = $this->getJson('/auto-complete?q=2170')->assertOk();
+        $this->assertSame([26, 27], collect($response->json('products'))->pluck('id')->sort()->values()->all());
+        $db->table('products')->where('id', 28)->update(['barcode' => null]);
+        $this->assertSame([26], $search->products('1987432170')->pluck('id')->all());
         foreach ([
             [[16, 17], ['22204-28010', '2220428010']],
             [[19, 20, 24], ['215/55/R17', '215/55R17', '215/55 r17', '215-55-R17']],
