@@ -28,11 +28,18 @@ class HolidayStorefrontClosureTest extends TestCase
             ->assertSee('January 5, 2027')
             ->assertSee('For further inquiries, email')
             ->assertSee('href="mailto:care@autofactorng.com"', false)
-            ->assertDontSee('Staff login');
+            ->assertDontSee('Staff login')
+            ->assertDontSee('googletagmanager.com', false)
+            ->assertDontSee('/js/jquery.min.js', false)
+            ->assertDontSee('/js/app.js', false)
+            ->assertDontSee('class="slider-loader', false);
         $this->assertMatchesRegularExpression('/<div id="app" class="page-wrapper"\s+inert\s*>/', $home->getContent());
         $this->assertTrue($home->baseResponse->headers->hasCacheControlDirective('no-store'));
 
-        foreach (['/product/spare-parts/bookmarked-part', '/checkout', '/old-bookmark?ref=saved', '/administrator'] as $path) {
+        foreach ([
+            '/product/spare-parts/bookmarked-part', '/checkout', '/cart', '/search?q=brake',
+            '/account', '/register', '/logout', '/api/cart', '/old-bookmark?ref=saved', '/administrator',
+        ] as $path) {
             $response = $this->get($path);
             $response->assertStatus(302)->assertRedirect('/');
             $this->assertTrue($response->baseResponse->headers->hasCacheControlDirective('no-store'));
@@ -71,6 +78,8 @@ class HolidayStorefrontClosureTest extends TestCase
 
         $this->get('/')->assertOk()
             ->assertSee('id="app" class="page-wrapper"', false)
+            ->assertSee('/js/app.js', false)
+            ->assertSee('class="slider-loader', false)
             ->assertDontSee('af-holiday-modal');
     }
 

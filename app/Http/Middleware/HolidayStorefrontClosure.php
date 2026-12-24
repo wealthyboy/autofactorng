@@ -22,13 +22,13 @@ class HolidayStorefrontClosure
             return $next($request);
         }
 
-        if ($request->is('login', 'logout', 'admin', 'admin/*')) {
+        if ($request->is('login', 'admin', 'admin/*')) {
             return $next($request);
         }
 
-        // Let existing payment confirmations, deploys, and stock feeds finish.
+        // Keep staff sign-out and existing background integrations working.
         if ($request->isMethod('POST') && $request->is(
-            'webhook/payment', 'webhook/payment/zilla', 'webhook/github', 'api/stock-snapshots'
+            'logout', 'webhook/payment', 'webhook/payment/zilla', 'webhook/github', 'api/stock-snapshots'
         )) {
             return $next($request);
         }

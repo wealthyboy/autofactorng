@@ -1,4 +1,21 @@
 <div itemscope itemtype="https://schema.org/Product" class="col-md-12 col-lg-9">
+   @if(request()->attributes->has(\App\Http\Middleware\HolidayStorefrontClosure::REOPENING_ATTRIBUTE))
+   @php
+      $desktopBanner = $sliders->first();
+      $mobileBanner = $mobile_sliders->first();
+      $defaultBanner = $desktopBanner ?? $mobileBanner;
+   @endphp
+   @if($defaultBanner)
+   <figure class="banner banner3">
+      <picture>
+         @if($mobileBanner)
+         <source media="(max-width: 991px)" srcset="{{ $mobileBanner->image }}">
+         @endif
+         <img class="img-fluid w-100" src="{{ $defaultBanner->image }}" alt="{{ $defaultBanner->title }}">
+      </picture>
+   </figure>
+   @endif
+   @else
    <section class="slider-loader loader2">
    </section>
    <section class="p-0  slider-section d-none">
@@ -51,6 +68,7 @@
          @endforeach
       </div>
    </section>
+   @endif
 </div>
 
 <div class="col-lg-3  d-none d-lg-block  d-xl-block  ">

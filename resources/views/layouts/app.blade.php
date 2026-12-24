@@ -18,7 +18,9 @@
    <link rel="canonical" href="{{ Config('app.url') }}">
    <meta name="author" content="Autofactorng">
 
+   @unless($holidayReopensAt)
    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" as="style" onload="this.onload=null;this.rel='stylesheet'">
+   @endunless
 
 
 
@@ -30,7 +32,7 @@
    <link rel="apple-touch-icon" href="/images/favicon_io/favicon-96x96.png">
    <!-- Main CSS File -->
 
-   <link rel="stylesheet" href="/css/app.css?id={{ rand(10, 3000) }}">
+   <link rel="stylesheet" href="{{ $holidayReopensAt ? mix('/css/app.css') : '/css/app.css?id=' . rand(10, 3000) }}">
 
    <style>
       /* Mobile global promo is a separate strip ABOVE the header.
@@ -153,6 +155,7 @@
 
 
 
+   @unless($holidayReopensAt)
    <!-- Google tag (gtag.js) -->
    <script async src="https://www.googletagmanager.com/gtag/js?id=G-N1LDFM3NYC"></script>
    <script>
@@ -177,6 +180,7 @@
 
       gtag('config', 'AW-16731854781');
    </script>
+   @endunless
 
 
 
@@ -188,9 +192,11 @@
 
 
 <body>
+   @unless($holidayReopensAt)
    <!-- Google Tag Manager (noscript) -->
    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-PJJKCVSR" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
    <!-- End Google Tag Manager (noscript) -->
+   @endunless
    <div id="app" class="page-wrapper" @if($holidayReopensAt) inert @endif>
 
 
@@ -632,7 +638,7 @@
    <a id="scroll-top" href="#top" title="Top" role="button" @if($holidayReopensAt) inert @endif><i class="icon-angle-up"></i></a>
    @if($holidayReopensAt)
       @include('holiday-closure', ['reopensAt' => $holidayReopensAt])
-   @endif
+   @else
    <!-- Plugins JS File -->
 
    <script src="/js/jquery.min.js"></script>
@@ -755,6 +761,7 @@
       })();
    </script>
 
+   @endif
 </body>
 
 </html>
