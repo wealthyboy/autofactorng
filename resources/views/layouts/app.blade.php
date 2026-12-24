@@ -1,5 +1,8 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+@php
+   $holidayReopensAt = request()->attributes->get(\App\Http\Middleware\HolidayStorefrontClosure::REOPENING_ATTRIBUTE);
+@endphp
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" @if($holidayReopensAt) class="af-holiday-closed" @endif>
 
 <head>
    <meta charset="UTF-8">
@@ -188,7 +191,7 @@
    <!-- Google Tag Manager (noscript) -->
    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-PJJKCVSR" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
    <!-- End Google Tag Manager (noscript) -->
-   <div id="app" class="page-wrapper">
+   <div id="app" class="page-wrapper" @if($holidayReopensAt) inert @endif>
 
 
       @php
@@ -554,7 +557,7 @@
 
    <div class="mobile-menu-overlay"></div>
 
-   <div class="mobile-menu-container">
+   <div class="mobile-menu-container" @if($holidayReopensAt) inert @endif>
       <div class="mobile-menu-wrapper">
          <div class="d-flex border-bottom justify-content-between p-4">
             <div class="menu">Menu</div>
@@ -614,7 +617,7 @@
       <!-- End .mobile-menu-wrapper -->
    </div>
 
-   <div class="watsapp me-3">
+   <div class="watsapp me-3" @if($holidayReopensAt) inert @endif>
       <a data-track="whatsapp" class="chat-on-watsapp d-flex justify-content-between align-items-center" target="_blank" href="https://api.whatsapp.com/send?phone=2349081155505&text=Hello%2C+I’m+contacting+you+from+your+Website.">
          <span class="d-flex flex-column me-2">
             <span class="fs-6">Need Help?</span>
@@ -626,7 +629,10 @@
       </a>
    </div>
 
-   <a id="scroll-top" href="#top" title="Top" role="button"><i class="icon-angle-up"></i></a>
+   <a id="scroll-top" href="#top" title="Top" role="button" @if($holidayReopensAt) inert @endif><i class="icon-angle-up"></i></a>
+   @if($holidayReopensAt)
+      @include('holiday-closure', ['reopensAt' => $holidayReopensAt])
+   @endif
    <!-- Plugins JS File -->
 
    <script src="/js/jquery.min.js"></script>

@@ -8,6 +8,8 @@ use Illuminate\Http\Request;
 
 class HolidayStorefrontClosure
 {
+    public const REOPENING_ATTRIBUTE = 'holiday_storefront_reopens_at';
+
     private const TIMEZONE = 'Africa/Lagos';
     private const REOPENS_AT = '2027-01-05 00:00:00';
     private const NO_CACHE = ['Cache-Control' => 'no-store, private'];
@@ -32,7 +34,11 @@ class HolidayStorefrontClosure
         }
 
         if ($request->is('/') && in_array($request->method(), ['GET', 'HEAD'], true)) {
-            return response()->view('holiday-closure', ['reopensAt' => $reopensAt], 200, self::NO_CACHE);
+            $request->attributes->set(self::REOPENING_ATTRIBUTE, $reopensAt);
+            $response = $next($request);
+            $response->headers->set('Cache-Control', self::NO_CACHE['Cache-Control']);
+
+            return $response;
         }
 
         $status = in_array($request->method(), ['GET', 'HEAD'], true) ? 302 : 303;

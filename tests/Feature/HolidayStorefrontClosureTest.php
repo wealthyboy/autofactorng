@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\HolidayStorefrontClosure;
+use App\Http\Middleware\TrackUserActivity;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Tests\TestCase;
@@ -19,9 +20,14 @@ class HolidayStorefrontClosureTest extends TestCase
     public function test_home_shows_the_notice_and_bookmarks_redirect_without_caching(): void
     {
         $this->freezeLagosTime('2027-01-04 23:59:59');
+        $this->withoutMiddleware(TrackUserActivity::class);
 
         $home = $this->get('/');
-        $home->assertOk()->assertSee('January 5, 2027')->assertSee('Staff login');
+        $home->assertOk()
+            ->assertSee('aria-modal="true"', false)
+            ->assertSee('January 5, 2027')
+            ->assertDontSee('Staff login');
+        $this->assertMatchesRegularExpression('/<div id="app" class="page-wrapper"\s+inert\s*>/', $home->getContent());
         $this->assertTrue($home->baseResponse->headers->hasCacheControlDirective('no-store'));
 
         foreach (['/product/spare-parts/bookmarked-part', '/checkout', '/old-bookmark?ref=saved', '/administrator'] as $path) {
@@ -54,6 +60,16 @@ class HolidayStorefrontClosureTest extends TestCase
         $this->assertSame('normal handling', $this->handle('/'));
         $this->assertSame('normal handling', $this->handle('/product/spare-parts/bookmarked-part'));
         $this->assertSame('normal handling', $this->handle('/checkout/confirm', 'POST'));
+    }
+
+    public function test_the_regular_homepage_has_no_overlay_after_reopening(): void
+    {
+        $this->freezeLagosTime('2027-01-05 00:00:00');
+        $this->withoutMiddleware(TrackUserActivity::class);
+
+        $this->get('/')->assertOk()
+            ->assertSee('id="app" class="page-wrapper"', false)
+            ->assertDontSee('af-holiday-modal');
     }
 
     private function freezeLagosTime(string $date): void
