@@ -28,7 +28,9 @@
     .af-holiday-modal:focus { outline: none; }
     .af-holiday-modal .af-holiday-brand { margin: 0 0 14px; color: #a02324; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
     .af-holiday-modal h2 { margin: 0 0 14px; color: inherit; font: 800 clamp(28px, 5vw, 42px)/1.12 system-ui, sans-serif; }
-    .af-holiday-modal p:last-child { margin: 0; color: inherit; font: inherit; }
+    .af-holiday-modal #af-holiday-description { margin: 0; color: inherit; font: inherit; }
+    .af-holiday-modal .af-holiday-contact { margin: 16px 0 0; color: inherit; font: inherit; }
+    .af-holiday-modal .af-holiday-contact a { color: #263d69; text-decoration: underline; text-underline-offset: .15em; overflow-wrap: anywhere; }
 </style>
 
 <div class="af-holiday-overlay">
@@ -37,14 +39,19 @@
         <p class="af-holiday-brand">AutoFactorNG</p>
         <h2 id="af-holiday-title">We’re closed for the holidays</h2>
         <p id="af-holiday-description">We’ll reopen on <strong><time datetime="{{ $reopensAt->toDateString() }}">{{ $reopensAt->format('F j, Y') }}</time></strong>. Thanks for your patience, and happy holidays!</p>
+        <p class="af-holiday-contact">For further inquiries, email <a href="mailto:care@autofactorng.com">care@autofactorng.com</a>.</p>
     </section>
 </div>
 <script>
     (function () {
         const notice = document.getElementById('af-holiday-modal');
+        const emailLink = notice.querySelector('.af-holiday-contact a');
         notice.focus({ preventScroll: true });
         notice.addEventListener('keydown', function (event) {
-            if (event.key === 'Tab') event.preventDefault();
+            if (event.key === 'Tab') {
+                event.preventDefault();
+                emailLink.focus();
+            }
         });
     })();
 </script>

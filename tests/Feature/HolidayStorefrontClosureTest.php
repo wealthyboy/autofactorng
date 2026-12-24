@@ -26,6 +26,8 @@ class HolidayStorefrontClosureTest extends TestCase
         $home->assertOk()
             ->assertSee('aria-modal="true"', false)
             ->assertSee('January 5, 2027')
+            ->assertSee('For further inquiries, email')
+            ->assertSee('href="mailto:care@autofactorng.com"', false)
             ->assertDontSee('Staff login');
         $this->assertMatchesRegularExpression('/<div id="app" class="page-wrapper"\s+inert\s*>/', $home->getContent());
         $this->assertTrue($home->baseResponse->headers->hasCacheControlDirective('no-store'));
