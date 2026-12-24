@@ -21,6 +21,11 @@ class   NavComposer
 
 	public function compose(View $view)
 	{
+        // The standalone holiday notice does not use storefront navigation or promo data.
+        if ($view->name() === 'holiday-closure') {
+            return;
+        }
+
         $global_categories = Cache::remember('global_categories', now()->addMinutes(30), function () {
             return Category::parents('sort_order', 'desc')->get();
         });
